@@ -1,0 +1,1059 @@
+<?php
+
+declare(strict_types=1);
+
+namespace JamFrame;
+
+/**
+ * Request and response shapes of the v1 API, as PHPStan / Psalm array shapes,
+ * transcribed from the OpenAPI spec (spec/openapi.yaml; tests/SpecTest.php
+ * checks them against it). Every method takes and returns plain PHP arrays
+ * with the API's camelCase keys; these shapes give IDEs and static analysis
+ * the keys and the allowed values. The API reference has the details.
+ *
+ * Import one in your own code with
+ * `@phpstan-import-type RenderResult from \JamFrame\Types`.
+ *
+ * ---------------------------------------------------------------- common
+ *
+ * @phpstan-type ApiErrorCode 'MISSING_API_KEY'|'INVALID_API_KEY'|'EXPIRED_API_KEY'|'ORG_ON_HOLD'|'ORG_SUSPENDED'|'RATE_LIMITED'|'VALIDATION_ERROR'|'INVALID_REQUEST'|'BODY_TOO_LARGE'|'UNSUPPORTED_MEDIA_TYPE'|'NOT_FOUND'|'CONFLICT'|'QUOTA_EXCEEDED'|'WORKSPACE_QUOTA_EXCEEDED'|'PLAN_LIMIT_EXCEEDED'|'WEBHOOK_URL_INVALID'|'WEBHOOK_LIMIT_REACHED'|'VIDEO_UNAVAILABLE'|'AI_UNAVAILABLE'|'AI_CONTENT_REFUSED'|'AI_TIMEOUT'|'AI_RATE_LIMITED'|'AI_BAD_OUTPUT'|'AI_BAD_REQUEST'|'AI_UPSTREAM_ERROR'|'AI_CREDITS_EXCEEDED'|'INTERNAL'
+ *
+ * @phpstan-type ApiErrorBody array{
+ *     error: string,
+ *     message: string,
+ *     detail?: array<string, mixed>,
+ * }
+ *
+ * @phpstan-type Pagination array{
+ *     nextCursor: string|null,
+ *     hasMore: bool,
+ * }
+ *
+ * @phpstan-type PageParams array{
+ *     cursor?: string|null,
+ *     limit?: int,
+ * }
+ *
+ * @phpstan-type AuthResult array{
+ *     workspaceId?: string,
+ *     username: string,
+ * }
+ *
+ * ---------------------------------------------------------------- designs
+ *
+ * @phpstan-type Design array{
+ *     id: string,
+ *     name: string,
+ *     orientation: 'landscape'|'portrait'|'square',
+ *     pages: int,
+ *     animated: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ * }
+ *
+ * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'audio'|'subtitles'|'variable'
+ *
+ * @phpstan-type TemplateParameter array{
+ *     key: string,
+ *     type: ParameterType,
+ *     pages: list<int>,
+ *     example: string,
+ *     prompt?: string,
+ * }
+ *
+ * @phpstan-type TemplateSize array{
+ *     id: string,
+ *     name: string,
+ *     width: int,
+ *     height: int,
+ * }
+ *
+ * @phpstan-type DesignDetail array{
+ *     id: string,
+ *     name: string,
+ *     orientation: 'landscape'|'portrait'|'square',
+ *     pages: int,
+ *     animated: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     parameters: list<TemplateParameter>,
+ *     sizes: list<TemplateSize>,
+ * }
+ *
+ * @phpstan-type DesignPage array{
+ *     designs: list<Design>,
+ *     pagination: Pagination,
+ * }
+ *
+ * @phpstan-type ListDesignsParams array{
+ *     source?: 'workspace'|'library',
+ *     q?: string,
+ *     cursor?: string|null,
+ *     limit?: int,
+ * }
+ *
+ * @phpstan-type BrandValues array{
+ *     colors?: list<string>,
+ *     fonts?: list<string>,
+ *     logo?: string,
+ * }
+ *
+ * @phpstan-type DesignGenerateRequest array{
+ *     prompt: string,
+ *     size?: string,
+ *     width?: int,
+ *     height?: int,
+ *     pages?: int,
+ *     video?: bool,
+ *     brand?: bool|BrandValues,
+ *     referenceImageUrl?: string,
+ *     name?: string,
+ *     async?: bool,
+ *     webhookUrl?: string,
+ * }
+ *
+ * @phpstan-type GeneratedDesign array{
+ *     id: string,
+ *     name: string,
+ *     orientation: 'landscape'|'portrait'|'square',
+ *     pages: int,
+ *     animated: bool,
+ *     createdAt: string,
+ *     updatedAt: string,
+ *     parameters: list<TemplateParameter>,
+ *     sizes: list<TemplateSize>,
+ *     editorUrl?: string,
+ * }
+ *
+ * @phpstan-type DesignGenerateJob array{
+ *     jobId: string,
+ *     status: 'running'|'succeeded'|'failed',
+ *     design?: GeneratedDesign,
+ *     message?: string,
+ *     changes?: list<string>,
+ *     creditsCharged?: int,
+ *     mock?: bool,
+ *     error?: ApiErrorBody,
+ *     createdAt: string,
+ *     finishedAt?: string|null,
+ * }
+ *
+ * @phpstan-type DesignGenerateAccepted array{
+ *     jobId: string,
+ *     status: 'running',
+ * }
+ *
+ * @phpstan-type DesignGenerateCallback array{
+ *     event: 'design.generate.completed'|'design.generate.failed',
+ *     job: DesignGenerateJob,
+ * }
+ *
+ * ---------------------------------------------------------------- render
+ *
+ * @phpstan-type SubtitleCue array{
+ *     start: float|int,
+ *     end: float|int,
+ *     text: string,
+ * }
+ *
+ * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`, `audio`,
+ * `audio.volume`, `subtitles`, `subtitles.style.<field>`. `null` clears a
+ * value; cues only for `subtitles`.
+ * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>>
+ *
+ * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'
+ * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'pdf'|'mp4'
+ * @phpstan-type CmykProfile 'fogra39'|'fogra51'|'fogra52'|'fogra47'|'fogra29'|'fogra40'|'fogra45'|'ifra26'|'gracol2013'|'gracol2013-uncoated'|'swop2013'|'japan2011'|'gracol2006'
+ * @phpstan-type CompressPreset 'ebook'|'screen'|'printer'|'prepress'
+ *
+ * Experimental, PDF only.
+ * @phpstan-type CmykOptions array{
+ *     profile?: CmykProfile,
+ * }
+ *
+ * Experimental, PDF only.
+ * @phpstan-type CompressOptions array{
+ *     preset?: CompressPreset,
+ *     dpi?: int,
+ * }
+ *
+ * @phpstan-type RenderOptions array{
+ *     type?: 'url'|'base64',
+ *     format?: RenderFormat,
+ *     scale?: int|float,
+ *     quality?: int,
+ *     includePages?: list<int>,
+ *     size?: string,
+ *     sizes?: list<string>,
+ *     subtitles?: 'srt'|'vtt',
+ *     cmyk?: bool|CmykOptions,
+ *     compress?: bool|CompressOptions,
+ * }
+ *
+ * @phpstan-type RenderAiOptions array{
+ *     onError?: 'fail'|'fallback',
+ * }
+ *
+ * @phpstan-type RenderRequest array{
+ *     templateId: string,
+ *     modifications?: Modifications,
+ *     response?: RenderOptions,
+ *     async?: bool,
+ *     webhookUrl?: string,
+ *     expiresIn?: int,
+ *     translate?: bool,
+ *     lang?: string,
+ *     ai?: RenderAiOptions,
+ * }
+ *
+ * @phpstan-type SizedContent array{
+ *     size: string,
+ *     name: string,
+ *     width: int,
+ *     height: int,
+ *     pages: list<int>,
+ *     url?: string,
+ *     urls?: list<string>,
+ * }
+ *
+ * @phpstan-type RenderResult array{
+ *     content: string|list<string>|list<SizedContent>,
+ *     urls?: list<string>,
+ *     expiresAt?: string,
+ *     permanentUrls?: list<string>,
+ *     type: 'url'|'base64',
+ *     format: OutputFormat,
+ *     pages: list<int>,
+ *     credits: int,
+ *     renderId: string,
+ *     responseTime: int|float,
+ *     duration?: int|float,
+ *     subtitles?: string,
+ *     aiCredits?: int,
+ * }
+ *
+ * What `render()` returns: the result, and the API's non-fatal warnings.
+ * @phpstan-type RenderOutput array{
+ *     data: RenderResult,
+ *     warnings: list<string>,
+ * }
+ *
+ * @phpstan-type RenderJobAccepted array{
+ *     jobId: string,
+ *     status: 'queued'|'running',
+ * }
+ *
+ * @phpstan-type RenderJobStatus 'queued'|'running'|'succeeded'|'failed'
+ *
+ * @phpstan-type RenderJob array{
+ *     id: string,
+ *     status: RenderJobStatus,
+ *     progress: int|float,
+ *     format: OutputFormat,
+ *     templateId: string|null,
+ *     createdAt: string,
+ *     startedAt: string|null,
+ *     finishedAt: string|null,
+ *     result: RenderResult|null,
+ *     error: ApiErrorBody|null,
+ *     warnings?: list<string>,
+ * }
+ *
+ * A job that `wait()` returned: `status` is `succeeded` and `result` is set.
+ * @phpstan-type SucceededRenderJob array{
+ *     id: string,
+ *     status: 'succeeded',
+ *     progress: int|float,
+ *     format: OutputFormat,
+ *     templateId: string|null,
+ *     createdAt: string,
+ *     startedAt: string|null,
+ *     finishedAt: string|null,
+ *     result: RenderResult,
+ *     error: null,
+ *     warnings?: list<string>,
+ * }
+ *
+ * @phpstan-type RenderJobCallback array{
+ *     event: 'render.completed'|'render.failed',
+ *     job: RenderJob,
+ * }
+ *
+ * ---------------------------------------------------------------- render log
+ *
+ * @phpstan-type RenderOutputFile array{
+ *     url: string,
+ *     page: int|null,
+ *     expiresAt?: string,
+ *     permanentUrl?: string,
+ * }
+ *
+ * @phpstan-type RenderSource 'api'|'editor'|'signed-url'|'dynamic-url'|'form'|'workflow'|'shopify'|'webflow'
+ *
+ * @phpstan-type RenderItem array{
+ *     id: string,
+ *     createdAt: string,
+ *     designId: string|null,
+ *     designName: string|null,
+ *     source: RenderSource,
+ *     format: OutputFormat,
+ *     pages: int,
+ *     credits: int,
+ *     status: 'succeeded'|'failed',
+ *     durationMs: int,
+ *     outputs: list<RenderOutputFile>,
+ *     error: string|null,
+ *     cached: bool,
+ *     filesExpireAt: string|null,
+ *     filesDeleted: bool,
+ * }
+ *
+ * @phpstan-type RenderTotals array{
+ *     periodStart: string,
+ *     periodEnd: string,
+ *     creditsUsed: int,
+ *     creditsQuota: int|null,
+ *     creditsRemaining: int|null,
+ *     workspaceCreditsUsed: int,
+ * }
+ *
+ * @phpstan-type RenderPage array{
+ *     renders: list<RenderItem>,
+ *     pagination: Pagination,
+ *     totals: RenderTotals,
+ * }
+ *
+ * @phpstan-type ListRendersParams array{
+ *     status?: 'succeeded'|'failed',
+ *     designId?: string,
+ *     cursor?: string|null,
+ *     limit?: int,
+ * }
+ *
+ * ---------------------------------------------------------------- signed URLs
+ *
+ * @phpstan-type SignedUrlOptions array{
+ *     format?: 'png'|'jpeg'|'jpg'|'webp'|'pdf',
+ *     scale?: int|float,
+ *     quality?: int,
+ *     includePages?: list<int>,
+ *     size?: string,
+ * }
+ *
+ * @phpstan-type SignedUrlRequest array{
+ *     templateId: string,
+ *     modifications?: array<string, string|int|float|bool|null>,
+ *     response?: SignedUrlOptions,
+ *     expiresIn?: int,
+ *     cacheSeconds?: int,
+ * }
+ *
+ * @phpstan-type SignedUrl array{
+ *     url: string,
+ *     templateId: string,
+ *     format: 'png'|'jpeg'|'webp'|'pdf',
+ *     expiresAt: string,
+ * }
+ *
+ * @phpstan-type SignedUrlResponse array{
+ *     data: SignedUrl,
+ *     warnings?: list<string>,
+ * }
+ *
+ * @phpstan-type SignedUrlKeyRotation array{
+ *     rotatedAt: string,
+ * }
+ *
+ * ---------------------------------------------------------------- social
+ *
+ * @phpstan-type SocialPlatform 'instagram'|'facebook'|'linkedin'|'linkedin_page'|'x'|'tiktok'|'youtube'|'pinterest'|'bluesky'|'buffer'
+ *
+ * @phpstan-type SocialAccount array{
+ *     id: string,
+ *     platform: SocialPlatform,
+ *     platformName: string,
+ *     name: string,
+ *     username?: string|null,
+ *     avatarUrl?: string|null,
+ *     status: 'active'|'needs_reconnect',
+ *     statusReason?: string|null,
+ *     sandbox: bool,
+ *     reconnectBy?: string|null,
+ *     createdAt: string,
+ *     lastPostedAt?: string|null,
+ * }
+ *
+ * @phpstan-type InstagramPostOptions array{
+ *     shareToFeed?: bool,
+ * }
+ *
+ * @phpstan-type FacebookPostOptions array{
+ *     title?: string,
+ * }
+ *
+ * @phpstan-type LinkedInPostOptions array{
+ *     firstComment?: string,
+ *     documentTitle?: string,
+ *     visibility?: 'PUBLIC'|'CONNECTIONS',
+ * }
+ *
+ * @phpstan-type XPostOptions array{}
+ *
+ * @phpstan-type TikTokPostOptions array{
+ *     draft?: bool,
+ *     privacyLevel?: 'PUBLIC_TO_EVERYONE'|'MUTUAL_FOLLOW_FRIENDS'|'FOLLOWER_OF_CREATOR'|'SELF_ONLY',
+ *     allowComment?: bool,
+ *     allowDuet?: bool,
+ *     allowStitch?: bool,
+ *     commercialContent?: bool,
+ *     yourBrand?: bool,
+ *     brandedContent?: bool,
+ *     aiGenerated?: bool,
+ *     title?: string,
+ *     autoAddMusic?: bool,
+ *     videoCoverTimestampMs?: int,
+ * }
+ *
+ * @phpstan-type YouTubePostOptions array{
+ *     title?: string,
+ *     privacy?: 'public'|'unlisted'|'private',
+ *     madeForKids?: bool,
+ *     tags?: list<string>,
+ *     categoryId?: string,
+ *     aiGenerated?: bool,
+ * }
+ *
+ * @phpstan-type PinterestPostOptions array{
+ *     boardId?: string,
+ *     title?: string,
+ *     link?: string,
+ *     altText?: string,
+ * }
+ *
+ * @phpstan-type BlueskyPostOptions array{
+ *     altText?: string,
+ * }
+ *
+ * @phpstan-type BufferPostOptions array{
+ *     mode?: 'queue'|'next'|'now'|'draft',
+ *     instagramType?: 'post'|'story'|'reel',
+ *     facebookType?: 'post'|'story'|'reel',
+ *     pinterestBoardId?: string,
+ *     title?: string,
+ *     link?: string,
+ *     youtubeCategoryId?: string,
+ * }
+ *
+ * @phpstan-type SocialPostOptions array{
+ *     instagram?: InstagramPostOptions,
+ *     facebook?: FacebookPostOptions,
+ *     linkedin?: LinkedInPostOptions,
+ *     linkedin_page?: LinkedInPostOptions,
+ *     x?: XPostOptions,
+ *     tiktok?: TikTokPostOptions,
+ *     youtube?: YouTubePostOptions,
+ *     pinterest?: PinterestPostOptions,
+ *     bluesky?: BlueskyPostOptions,
+ *     buffer?: BufferPostOptions,
+ * }
+ *
+ * An account with its own caption or options (or just its id, as a string).
+ * @phpstan-type SocialPostAccount array{
+ *     id: string,
+ *     caption?: string,
+ *     options?: array<string, mixed>,
+ * }
+ *
+ * @phpstan-type SocialPostRenderOptions array{
+ *     format?: RenderFormat,
+ *     scale?: int|float,
+ *     quality?: int,
+ *     includePages?: list<int>,
+ * }
+ *
+ * @phpstan-type SocialPostInput array{
+ *     templateId?: string,
+ *     modifications?: Modifications,
+ *     response?: SocialPostRenderOptions,
+ *     renderId?: string,
+ *     mediaUrls?: list<string>,
+ *     accounts?: list<string|SocialPostAccount>,
+ *     caption?: string,
+ *     captions?: array<string, string>,
+ *     options?: SocialPostOptions,
+ *     scheduledAt?: string,
+ *     timezone?: string,
+ *     draft?: bool,
+ * }
+ *
+ * @phpstan-type SocialMedia array{
+ *     kind: 'image'|'video'|'pdf',
+ *     contentType: string,
+ *     url: string,
+ *     expiresAt?: string,
+ *     bytes?: int,
+ *     width?: int,
+ *     height?: int,
+ *     durationSec?: int|float,
+ *     pages?: int,
+ * }
+ *
+ * @phpstan-type SocialTargetStatus 'draft'|'queued'|'rendering'|'publishing'|'published'|'failed'|'canceled'
+ *
+ * @phpstan-type SocialTargetError array{
+ *     kind: 'auth'|'transient'|'permanent'|'validation',
+ *     code: string,
+ *     message: string,
+ * }
+ *
+ * @phpstan-type SocialPostTarget array{
+ *     id: string,
+ *     accountId?: string|null,
+ *     platform: SocialPlatform,
+ *     accountName: string,
+ *     status: SocialTargetStatus,
+ *     caption: string,
+ *     permalink?: string|null,
+ *     externalId?: string|null,
+ *     error?: SocialTargetError|null,
+ *     warnings: list<string>,
+ *     attempts: int,
+ *     nextAttemptAt?: string|null,
+ *     publishedAt?: string|null,
+ * }
+ *
+ * @phpstan-type SocialPostStatus 'draft'|'scheduled'|'queued'|'rendering'|'publishing'|'published'|'partial'|'failed'|'canceled'
+ *
+ * @phpstan-type SocialPost array{
+ *     id: string,
+ *     status: SocialPostStatus,
+ *     caption: string,
+ *     captions?: array<string, string>,
+ *     options?: array<string, mixed>,
+ *     media?: list<SocialMedia>|null,
+ *     mediaSource?: array<string, mixed>,
+ *     renderJobId?: string|null,
+ *     renderId?: string|null,
+ *     scheduledAt?: string|null,
+ *     timezone?: string|null,
+ *     source?: 'app'|'api'|'mcp',
+ *     error?: ApiErrorBody|null,
+ *     createdAt: string,
+ *     updatedAt?: string,
+ *     finishedAt?: string|null,
+ *     targets: list<SocialPostTarget>,
+ * }
+ *
+ * @phpstan-type SocialIssue array{
+ *     level: 'error'|'warning',
+ *     code: string,
+ *     message: string,
+ * }
+ *
+ * @phpstan-type SocialTargetIssues array{
+ *     accountId: string,
+ *     platform: SocialPlatform,
+ *     accountName: string,
+ *     errors: list<SocialIssue>,
+ *     warnings: list<SocialIssue>,
+ * }
+ *
+ * @phpstan-type SocialPostCreated array{
+ *     post: SocialPost,
+ *     checks: list<SocialTargetIssues>,
+ * }
+ *
+ * @phpstan-type SocialPostPage array{
+ *     posts: list<SocialPost>,
+ *     pagination: Pagination,
+ * }
+ *
+ * @phpstan-type ListSocialPostsParams array{
+ *     status?: string,
+ *     cursor?: string|null,
+ *     limit?: int,
+ * }
+ *
+ * @phpstan-type SocialPostEvent array{
+ *     post: SocialPost,
+ *     target: SocialPostTarget,
+ * }
+ *
+ * ---------------------------------------------------------------- social analytics
+ *
+ * @phpstan-type SocialMetricName 'impressions'|'reach'|'likes'|'comments'|'shares'|'saves'|'clicks'|'engagement'
+ *
+ * A metric is `null` when the platform doesn't report it.
+ * @phpstan-type SocialMetricValues array{
+ *     impressions: int|float|null,
+ *     reach: int|float|null,
+ *     likes: int|float|null,
+ *     comments: int|float|null,
+ *     shares: int|float|null,
+ *     saves: int|float|null,
+ *     clicks: int|float|null,
+ *     engagement: int|float|null,
+ * }
+ *
+ * `platform` and `accountId` take one value or a list.
+ * @phpstan-type SocialAnalyticsParams array{
+ *     from?: string,
+ *     to?: string,
+ *     platform?: SocialPlatform|list<SocialPlatform>,
+ *     accountId?: string|list<string>,
+ * }
+ *
+ * @phpstan-type SocialAnalyticsRange array{
+ *     from: string,
+ *     to: string,
+ *     days: int,
+ *     timezone: string,
+ *     historyDays: int,
+ *     limited: bool,
+ * }
+ *
+ * @phpstan-type DayRange array{
+ *     from: string,
+ *     to: string,
+ * }
+ *
+ * @phpstan-type SocialAnalyticsOverview array{
+ *     range: SocialAnalyticsRange,
+ *     previousRange: DayRange,
+ *     available: list<SocialMetricName>,
+ *     totals: SocialMetricValues,
+ *     previous: SocialMetricValues,
+ *     change: SocialMetricValues,
+ *     engagementRate: int|float|null,
+ *     postsPublished: int,
+ *     previousPostsPublished: int,
+ * }
+ *
+ * @phpstan-type SocialAnalyticsDay array{
+ *     day: string,
+ *     postsPublished: int,
+ *     impressions: int|float|null,
+ *     reach: int|float|null,
+ *     likes: int|float|null,
+ *     comments: int|float|null,
+ *     shares: int|float|null,
+ *     saves: int|float|null,
+ *     clicks: int|float|null,
+ *     engagement: int|float|null,
+ * }
+ *
+ * @phpstan-type SocialAnalyticsDaily array{
+ *     range: SocialAnalyticsRange,
+ *     available: list<SocialMetricName>,
+ *     days: list<SocialAnalyticsDay>,
+ * }
+ *
+ * @phpstan-type SocialPostMetrics array{
+ *     id: string,
+ *     accountId: string,
+ *     accountName: string,
+ *     platform: SocialPlatform,
+ *     platformName?: string,
+ *     externalId: string,
+ *     postId?: string|null,
+ *     origin: 'app'|'imported',
+ *     permalink?: string|null,
+ *     caption: string,
+ *     mediaType?: string|null,
+ *     thumbnailUrl?: string|null,
+ *     publishedAt: string,
+ *     metrics: SocialMetricValues,
+ *     engagementRate?: int|float|null,
+ *     status: 'active'|'done'|'unavailable'|'gone',
+ *     statusReason?: string|null,
+ *     lastFetchedAt?: string|null,
+ * }
+ *
+ * @phpstan-type BestTimeWeekday array{
+ *     weekday: int,
+ *     name: string,
+ *     posts: int,
+ *     average: int|float|null,
+ * }
+ *
+ * @phpstan-type BestTimeHour array{
+ *     hour: int,
+ *     posts: int,
+ *     average: int|float|null,
+ * }
+ *
+ * @phpstan-type Weekday array{
+ *     weekday: int,
+ *     name: string,
+ * }
+ *
+ * @phpstan-type BestTimes array{
+ *     basedOnPosts: int,
+ *     enoughData: bool,
+ *     metric: 'engagement'|'impressions',
+ *     timezone: string,
+ *     weekdays: list<BestTimeWeekday>,
+ *     hours: list<BestTimeHour>,
+ *     bestWeekday: Weekday|null,
+ *     bestHour: int|null,
+ * }
+ *
+ * @phpstan-type PlatformSummary array{
+ *     platform: SocialPlatform,
+ *     platformName: string,
+ *     posts: int,
+ *     totals: SocialMetricValues,
+ *     averages: SocialMetricValues,
+ *     engagementRate: int|float|null,
+ * }
+ *
+ * @phpstan-type SocialAnalyticsInsights array{
+ *     range: SocialAnalyticsRange,
+ *     topPosts: list<SocialPostMetrics>,
+ *     bestTimes: BestTimes,
+ *     platforms: list<PlatformSummary>,
+ * }
+ *
+ * ---------------------------------------------------------------- AI
+ *
+ * @phpstan-type AiPrice array{
+ *     operation: 'text'|'design'|'vision'|'image'|'image_hd'|'background_local'|'background_model'|'tts'|'stt'|'video'|'embedding',
+ *     credits: int,
+ *     per: int,
+ *     unit: 'word'|'call'|'image'|'character'|'second'|'input',
+ *     label: string,
+ * }
+ *
+ * @phpstan-type AiCredits array{
+ *     planCode: string,
+ *     used: int,
+ *     reserved: int,
+ *     limit: int|null,
+ *     remaining: int|null,
+ *     periodStart: string,
+ *     periodEnd: string,
+ *     active: bool,
+ *     oneTime: bool,
+ * }
+ *
+ * @phpstan-type AiStatus array{
+ *     status: 'live'|'mock'|'off',
+ *     models: array<string, string>,
+ *     prices: list<AiPrice>,
+ *     credits: AiCredits,
+ * }
+ *
+ * @phpstan-type BrandAsset array{
+ *     id: string,
+ *     kind: 'image'|'video'|'audio'|'font'|'color',
+ *     name: string,
+ *     url: string,
+ *     mimeType?: string|null,
+ *     size?: int|null,
+ *     createdAt?: string,
+ *     tags: list<string>,
+ *     meta?: array<string, mixed>|null,
+ * }
+ *
+ * A file to upload: an Upload, a file path, or an open stream.
+ * @phpstan-type FileInput Upload|string|resource
+ *
+ * The picture (PNG, JPEG, GIF or WebP up to 10 MB): a public `url`, or a `file`.
+ * @phpstan-type RemoveBackgroundInput array{
+ *     url?: string,
+ *     file?: FileInput,
+ *     filename?: string,
+ *     name?: string,
+ * }
+ *
+ * @phpstan-type BackgroundRemoval array{
+ *     url: string,
+ *     width?: int|null,
+ *     height?: int|null,
+ *     method: 'local'|'model',
+ *     model: string,
+ *     scaled: bool,
+ *     creditsCharged: int,
+ *     asset: BrandAsset,
+ * }
+ *
+ * The audio (MP3, M4A, WAV, Ogg) or video (MP4, WebM), up to 100 MB: a public
+ * `url`, or a `file`.
+ * @phpstan-type TranscribeInput array{
+ *     url?: string,
+ *     file?: FileInput,
+ *     filename?: string,
+ *     language?: string,
+ *     style?: 'standard'|'short',
+ *     maxCharsPerLine?: int,
+ *     maxLines?: int,
+ *     start?: int|float,
+ *     duration?: int|float,
+ *     offset?: int|float,
+ *     words?: bool,
+ * }
+ *
+ * @phpstan-type TranscriptWord array{
+ *     word: string,
+ *     start: int|float,
+ *     end: int|float,
+ * }
+ *
+ * @phpstan-type Transcription array{
+ *     language?: string|null,
+ *     duration: int|float,
+ *     text: string,
+ *     cues: list<SubtitleCue>,
+ *     srt: string,
+ *     vtt: string,
+ *     words?: list<TranscriptWord>,
+ *     creditsCharged: int,
+ *     model?: string,
+ *     mock?: bool,
+ * }
+ *
+ * ---------------------------------------------------------------- workflows
+ *
+ * @phpstan-type WorkflowSecret array{
+ *     set: true,
+ *     tail?: string,
+ * }
+ *
+ * @phpstan-type WorkflowTrigger array{
+ *     kind: 'manual'|'schedule'|'webhook'|'new_rows',
+ *     frequency?: 'hourly'|'daily'|'weekly'|'monthly'|'custom',
+ *     minute?: int,
+ *     time?: string,
+ *     dayOfWeek?: int,
+ *     dayOfMonth?: int,
+ *     cron?: string,
+ *     timezone?: string,
+ *     intervalMinutes?: 15|30|60|180|360|720|1440,
+ * }
+ *
+ * @phpstan-type WorkflowAction array{
+ *     kind: 'render',
+ *     templateId: string,
+ *     mapping?: array<string, string>,
+ *     format?: OutputFormat,
+ *     scale?: int|float,
+ *     quality?: int,
+ *     includePages?: list<int>,
+ * }
+ *
+ * A workflow's steps (version 1). The fields of each kind of source,
+ * transform and delivery are in the API reference ("WorkflowDefinition").
+ * @phpstan-type WorkflowDefinition array{
+ *     version: 1,
+ *     trigger: WorkflowTrigger,
+ *     source: array<string, mixed>,
+ *     transforms?: list<array<string, mixed>>,
+ *     action: WorkflowAction,
+ *     deliver?: list<array<string, mixed>>,
+ * }
+ *
+ * @phpstan-type WorkflowCreateInput array{
+ *     name?: string,
+ *     description?: string|null,
+ *     definition?: WorkflowDefinition,
+ *     starter?: string,
+ * }
+ *
+ * @phpstan-type WorkflowUpdateInput array{
+ *     name?: string,
+ *     description?: string|null,
+ *     definition?: WorkflowDefinition,
+ *     status?: 'draft'|'active',
+ * }
+ *
+ * @phpstan-type WorkflowRunRequest array{
+ *     payload?: mixed,
+ *     maxRows?: int,
+ * }
+ *
+ * @phpstan-type WorkflowRunStatus 'queued'|'running'|'succeeded'|'partial'|'failed'|'canceled'
+ *
+ * @phpstan-type WorkflowRunError array{
+ *     code: string,
+ *     message: string,
+ * }
+ *
+ * @phpstan-type WorkflowRun array{
+ *     id: string,
+ *     workflowId: string,
+ *     trigger: 'manual'|'schedule'|'webhook'|'new_rows'|'api'|'mcp',
+ *     status: WorkflowRunStatus,
+ *     rowsTotal: int,
+ *     rowsSucceeded: int,
+ *     rowsFailed: int,
+ *     rowsSkipped: int,
+ *     credits: int,
+ *     error?: WorkflowRunError|null,
+ *     warnings: list<string>,
+ *     createdAt: string,
+ *     startedAt?: string|null,
+ *     finishedAt?: string|null,
+ * }
+ *
+ * @phpstan-type WorkflowRowDelivery array{
+ *     stepId: string,
+ *     kind: string,
+ *     status: 'succeeded'|'failed'|'sandbox',
+ *     message?: string,
+ *     url?: string,
+ * }
+ *
+ * @phpstan-type WorkflowRunRow array{
+ *     index: int,
+ *     status: 'pending'|'running'|'succeeded'|'partial'|'failed'|'skipped',
+ *     values: array<string, string>,
+ *     rowNumber?: int|null,
+ *     modifications?: array<string, string>|null,
+ *     renderId?: string|null,
+ *     urls: list<string>,
+ *     credits: int,
+ *     deliveries: list<WorkflowRowDelivery>,
+ *     error?: WorkflowRunError|null,
+ * }
+ *
+ * A run with each row's result (at most 1,000 rows).
+ * @phpstan-type WorkflowRunWithRows array{
+ *     id: string,
+ *     workflowId: string,
+ *     trigger: 'manual'|'schedule'|'webhook'|'new_rows'|'api'|'mcp',
+ *     status: WorkflowRunStatus,
+ *     rowsTotal: int,
+ *     rowsSucceeded: int,
+ *     rowsFailed: int,
+ *     rowsSkipped: int,
+ *     credits: int,
+ *     error?: WorkflowRunError|null,
+ *     warnings: list<string>,
+ *     createdAt: string,
+ *     startedAt?: string|null,
+ *     finishedAt?: string|null,
+ *     rows: list<WorkflowRunRow>,
+ * }
+ *
+ * @phpstan-type WorkflowRunPage array{
+ *     runs: list<WorkflowRun>,
+ *     pagination: Pagination,
+ * }
+ *
+ * The `data` of `workflow.run.*` webhook events.
+ * @phpstan-type WorkflowRunEvent array{
+ *     id: string,
+ *     workflowId: string,
+ *     workflowName: string,
+ *     trigger: 'manual'|'schedule'|'webhook'|'new_rows'|'api'|'mcp',
+ *     status: WorkflowRunStatus,
+ *     rowsTotal: int,
+ *     rowsSucceeded: int,
+ *     rowsFailed: int,
+ *     rowsSkipped: int,
+ *     credits: int,
+ *     error?: WorkflowRunError|null,
+ *     warnings: list<string>,
+ *     createdAt: string,
+ *     startedAt?: string|null,
+ *     finishedAt?: string|null,
+ * }
+ *
+ * @phpstan-type WorkflowProblem array{
+ *     stepId: string,
+ *     message: string,
+ * }
+ *
+ * @phpstan-type WorkflowTriggerSummary array{
+ *     kind: string,
+ *     summary: string,
+ * }
+ *
+ * @phpstan-type Workflow array{
+ *     id: string,
+ *     name: string,
+ *     description?: string|null,
+ *     status: 'draft'|'active',
+ *     definition: WorkflowDefinition,
+ *     steps: int,
+ *     problems: list<WorkflowProblem>,
+ *     trigger: WorkflowTriggerSummary,
+ *     nextRunAt?: string|null,
+ *     lastRunAt?: string|null,
+ *     lastRun?: WorkflowRun|null,
+ *     webhookUrl?: string|null,
+ *     createdAt: string,
+ *     updatedAt: string,
+ * }
+ *
+ * ---------------------------------------------------------------- webhooks
+ *
+ * @phpstan-type WebhookEventType 'design.created'|'design.updated'|'design.deleted'|'render.completed'|'render.failed'|'social.post.published'|'social.post.failed'|'workflow.run.completed'|'workflow.run.failed'
+ *
+ * @phpstan-type WebhookSubscription array{
+ *     id: string,
+ *     url: string,
+ *     events: list<WebhookEventType>,
+ *     status: 'active'|'suspended'|'revoked',
+ *     secretTail: string,
+ *     failureCount: int,
+ *     lastFiredAt: string|null,
+ *     createdAt: string,
+ *     updatedAt: string,
+ * }
+ *
+ * @phpstan-type WebhookSubscriptionInput array{
+ *     url: string,
+ *     events: list<WebhookEventType>,
+ * }
+ *
+ * @phpstan-type WebhookSubscriptionWithSecret array{
+ *     subscription: WebhookSubscription,
+ *     signingSecret: string,
+ * }
+ *
+ * @phpstan-type WebhookSubscriptionPage array{
+ *     subscriptions: list<WebhookSubscription>,
+ *     pagination: Pagination,
+ * }
+ *
+ * Body of every webhook delivery. `data` is a Design (`design.*`), a
+ * RenderJob (`render.*`), a SocialPostEvent (`social.post.*`) or a
+ * WorkflowRunEvent (`workflow.run.*`).
+ * @phpstan-type WebhookEvent array{
+ *     id: string,
+ *     type: WebhookEventType,
+ *     createdAt: string,
+ *     data: array<string, mixed>,
+ * }
+ *
+ * @phpstan-type WebhookTestDelivery array{
+ *     id: string,
+ *     eventType: WebhookEventType,
+ *     createdAt: string,
+ * }
+ *
+ * @phpstan-type WebhookTestResult array{
+ *     delivery: WebhookTestDelivery,
+ *     sample: WebhookEvent,
+ * }
+ */
+final class Types
+{
+    /** Every webhook event type, in the API's order. */
+    public const WEBHOOK_EVENT_TYPES = [
+        'design.created',
+        'design.updated',
+        'design.deleted',
+        'render.completed',
+        'render.failed',
+        'social.post.published',
+        'social.post.failed',
+        'workflow.run.completed',
+        'workflow.run.failed',
+    ];
+
+    private function __construct()
+    {
+    }
+}

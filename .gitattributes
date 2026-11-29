@@ -1,0 +1,9 @@
+# Customers get src/, README.md, CHANGELOG.md, LICENSE and composer.json.
+/.github export-ignore
+/scripts export-ignore
+/spec export-ignore
+/tests export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/phpstan.neon export-ignore
+/phpunit.xml export-ignore

@@ -1,0 +1,63 @@
+{
+    "name": "jamframe/jamframe",
+    "description": "PHP client for the JamFrame API: render templates to images, carousels, PDFs and MP4 videos, design templates with AI, run workflows, post to social accounts and verify webhooks.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "jamframe",
+        "api",
+        "sdk",
+        "render",
+        "image generation",
+        "templates",
+        "carousel",
+        "pdf",
+        "video",
+        "ai",
+        "social media"
+    ],
+    "homepage": "https://jamframe.com/docs/api/sdks/",
+    "authors": [
+        {
+            "name": "Alphacloud Technologies Pte Ltd",
+            "email": "hello@jamframe.com",
+            "homepage": "https://jamframe.com"
+        }
+    ],
+    "support": {
+        "email": "hello@jamframe.com",
+        "issues": "https://github.com/JamFrame-com/jamframe-php/issues",
+        "source": "https://github.com/JamFrame-com/jamframe-php",
+        "docs": "https://jamframe.com/docs/api/sdks/"
+    },
+    "require": {
+        "php": ">=8.1",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^10.5 || ^11.5",
+        "symfony/yaml": "^6.4 || ^7.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "JamFrame\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "JamFrame\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit --testsuite unit",
+        "test:smoke": "phpunit --testsuite smoke",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "spec:update": "php scripts/update-spec.php"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}
