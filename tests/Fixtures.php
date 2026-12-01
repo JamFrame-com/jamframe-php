@@ -38,9 +38,10 @@ final class Fixtures
             'progress' => $status === 'succeeded' ? 1 : 0.4,
             'format' => 'mp4',
             'templateId' => 'tpl_1',
+            'tag' => null,
             'createdAt' => '2026-11-29T10:00:00.000Z',
-            'startedAt' => '2026-11-29T10:00:01.000Z',
-            'finishedAt' => $status === 'succeeded' || $status === 'failed' ? '2026-11-29T10:01:00.000Z' : null,
+            'startedAt' => $status === 'queued' || $status === 'canceled' ? null : '2026-11-29T10:00:01.000Z',
+            'finishedAt' => in_array($status, ['succeeded', 'failed', 'canceled'], true) ? '2026-11-29T10:01:00.000Z' : null,
             'result' => $status === 'succeeded' ? self::renderResult(['format' => 'mp4', 'content' => 'https://cdn.example.test/r/v.mp4', 'duration' => 12]) : null,
             'error' => $status === 'failed' ? ['error' => 'INTERNAL', 'message' => 'The render failed'] : null,
         ];

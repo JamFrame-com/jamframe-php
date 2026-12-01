@@ -7,6 +7,7 @@ namespace JamFrame\Tests;
 use JamFrame\Client;
 use JamFrame\Exception\ApiConnectionException;
 use JamFrame\Exception\ApiTimeoutException;
+use JamFrame\Exception\NotFoundException;
 use JamFrame\Exception\RateLimitException;
 use JamFrame\Http\CurlTransport;
 use JamFrame\RequestOptions;
@@ -95,6 +96,32 @@ final class CurlTransportTest extends \PHPUnit\Framework\TestCase
         $client = $this->client();
         self::assertSame('PATCH', self::echoed($client->request('PATCH', '/workflows/w', body: ['name' => 'n'])->data)['method']);
         self::assertSame('DELETE', self::echoed($client->request('DELETE', '/workflows/w')->data)['method']);
+    }
+
+    public function testReadsAFileAnswer(): void
+    {
+        $file = $this->client()->renderFile(['templateId' => 't', 'response' => ['format' => 'png']]);
+        $body = '{"templateId":"t","response":{"type":"file","format":"png"}}';
+        self::assertSame("\x89PNG\r\n\x1a\n\x00\xff" . $body, $file->content);
+        self::assertSame('image/png', $file->contentType);
+        self::assertSame('echo.png', $file->fileName);
+        self::assertSame('rnd_curl', $file->renderId);
+        self::assertSame(1, $file->credits);
+        self::assertSame([3], $file->pages);
+        self::assertSame(42, $file->durationMs);
+        self::assertNull($file->aiCredits);
+        self::assertSame(['Café'], $file->warnings);
+    }
+
+    public function testAFileRequestThatFailsIsAnApiError(): void
+    {
+        try {
+            $this->client()->renderFile(['templateId' => 'missing']);
+            self::fail('no exception');
+        } catch (NotFoundException $e) {
+            self::assertSame('NOT_FOUND', $e->errorCode);
+            self::assertSame('Template missing not found', $e->getMessage());
+        }
     }
 
     public function testMapsErrors(): void

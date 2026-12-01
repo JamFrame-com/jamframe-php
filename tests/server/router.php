@@ -14,6 +14,26 @@ if ($path === '/v1/limited') {
     echo '{"error":"RATE_LIMITED","message":"Slow down"}';
     return true;
 }
+$input = (string) file_get_contents('php://input');
+$json = json_decode($input, true);
+if ($path === '/v1/render' && is_array($json) && ($json['response']['type'] ?? null) === 'file') {
+    if (($json['templateId'] ?? null) === 'missing') {
+        http_response_code(404);
+        header('Content-Type: application/json');
+        echo '{"error":"NOT_FOUND","message":"Template missing not found"}';
+        return true;
+    }
+    // A file answer, as the API sends it: the bytes, and the render's facts in headers.
+    header('Content-Type: image/png');
+    header('Content-Disposition: inline; filename="echo.png"');
+    header('X-Render-Id: rnd_curl');
+    header('X-Render-Credits: 1');
+    header('X-Render-Pages: 3');
+    header('X-Render-Ms: 42');
+    header('X-Render-Warnings: ["Caf\u00e9"]');
+    echo "\x89PNG\r\n\x1a\n\x00\xff", $input;
+    return true;
+}
 $headers = [];
 foreach ($_SERVER as $key => $value) {
     if (str_starts_with($key, 'HTTP_')) {
@@ -29,7 +49,7 @@ echo json_encode([
     'method' => $_SERVER['REQUEST_METHOD'],
     'uri' => $_SERVER['REQUEST_URI'],
     'headers' => $headers,
-    'body' => file_get_contents('php://input'),
+    'body' => $input,
     'post' => $_POST,
     'files' => array_map(static fn (array $f): array => ['name' => $f['name'], 'type' => $f['type'], 'size' => $f['size']], $_FILES),
 ]);

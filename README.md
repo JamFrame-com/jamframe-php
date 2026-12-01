@@ -1,7 +1,7 @@
 # jamframe/jamframe (PHP)
 
 The PHP client for the [JamFrame](https://jamframe.com) API: render your
-templates to images, carousels, PDFs and MP4 videos, design new templates
+templates to images, carousels, PDFs and videos, design new templates
 with AI, run workflows, post to social accounts and read their analytics,
 and verify webhooks.
 
@@ -31,7 +31,7 @@ Create an API key in the app under **Developers → API Keys** (`jf_live_…`).
 ```php
 use JamFrame\Client;
 
-$client = new Client(apiKey: getenv('JAMFRAME_API_KEY'));
+$client = new Client(apiKey: getenv('JAMFRAME_API_KEY') ?: null);
 // or: new Client() reads JAMFRAME_API_KEY (and JAMFRAME_BASE_URL)
 
 $out = $client->render([
@@ -134,7 +134,19 @@ $sized['data']['content']; // [['size' => 'original', 'width' => …, 'height' =
 $sized['data']['urls'];    // every file's link in one list
 
 // Translate every text layer with AI (AI credits; cached per text and language).
-$client->render(['templateId' => $templateId, 'translate' => true, 'lang' => 'es', 'ai' => ['onError' => 'fallback']]);
+// 'translateNote' says what the design is about, so the right words are picked.
+$client->render(['templateId' => $templateId, 'translate' => true, 'lang' => 'es', 'translateNote' => 'real estate listing', 'ai' => ['onError' => 'fallback']]);
+// 'lang' alone is free and changes no text: it sets the design's language
+// (Turkish uppercase, line breaks in Chinese and Japanese).
+$client->render(['templateId' => $templateId, 'lang' => 'tr']);
+
+// Name the files: the links end in 'Invoice-1042.pdf' and a download keeps it.
+// 'pdf' sets the details PDF readers show.
+$client->render(['templateId' => $templateId, 'response' => [
+    'format' => 'pdf',
+    'name' => 'Invoice 1042',
+    'pdf' => ['title' => 'Invoice 1042', 'author' => 'Acme Ltd', 'keywords' => ['invoice', 'acme']],
+]]);
 
 // Any content shape, flattened to a list of URLs.
 Client::fileUrls($sized['data']['content']);
@@ -145,6 +157,10 @@ video, charged only when the render succeeds. File links work for
 `expiresIn` seconds (5 minutes by default, at most 7 days; `data.expiresAt`
 says until when).
 
+`response.pdf.dpi` sets a PDF's paper size: how many of the design's pixels
+make one inch (96 by default). A 2480×3508 design with `'dpi' => 300`
+prints as A4.
+
 **Experimental, PDF only:** `response.cmyk` (`true`, or `['profile' => 'gracol2013']`)
 converts the colours to CMYK for print, and `response.compress` (`true`, or
 `['preset' => 'printer']`) makes the file smaller. Their options and output
@@ -154,6 +170,29 @@ An empty PHP array is sent as a JSON object (`{}`) under keys that hold
 objects (`modifications`, `response`, `options`, …) and as a list (`[]`)
 elsewhere. Pass `new \stdClass()` to force an object anywhere.
 
+### The file itself
+
+```php
+// The PDF's bytes in the answer, not a link. Nothing is stored.
+$file = $client->renderFile([
+    'templateId' => $templateId,
+    'response' => ['format' => 'pdf', 'name' => 'invoice-1042'],
+]);
+file_put_contents($file->fileName ?? 'invoice.pdf', $file->content);
+$file->contentType; // 'application/pdf'
+$file->credits;     // also renderId, pages, durationMs, aiCredits (null without AI) and warnings
+
+// Or send it straight to the browser.
+header('Content-Type: ' . $file->contentType);
+echo $file->content;
+```
+
+`renderFile()` takes the same options as `render()` and returns a
+`RenderFile`. It is for one file: a PDF, or an image of one page (pick it
+with `includePages`). Videos, `sizes`, `webhookUrl`, `tag`, `expiresIn` and
+image renders that make several files are a `BadRequestException`. Errors
+and retries are the same as for `render()`.
+
 ### Videos and render jobs
 
 ```php
@@ -162,16 +201,26 @@ elsewhere. Pass `new \stdClass()` to force an object anywhere.
 $video = $client->render(
     ['templateId' => $templateId, 'modifications' => ['audio' => 'https://example.com/upbeat.mp3', 'audio.volume' => 0.6], 'response' => ['format' => 'mp4']],
     waitTimeout: 600,
-    onProgress: fn (array $job) => print($job['progress'] . "\n"),
+    onProgress: function (array $job): void {
+        echo $job['progress'], "\n";
+    },
 );
 $video['data']['content'];  // the MP4 URL
 $video['data']['duration']; // seconds
+
+// A WebM fitted to 15 seconds, with the same transition between every page.
+$client->render(['templateId' => $templateId, 'response' => [
+    'format' => 'webm',
+    'length' => 15,
+    'transition' => ['type' => 'flip', 'duration' => 0.8],
+]]);
 
 // Queue it and get the job id at once …
 $accepted = $client->renderAsync([
     'templateId' => $templateId,
     'response' => ['format' => 'mp4', 'subtitles' => 'vtt'],
     'webhookUrl' => 'https://hooks.example.com/render-done', // optional callback when it ends
+    'tag' => 'order-1042', // optional: your own text, given back with the job
 ]);
 
 // … poll it yourself …
@@ -185,14 +234,57 @@ $done['result']['content'];
 $finished = $client->renderAndWait(['templateId' => $templateId, 'response' => ['format' => 'png']]);
 ```
 
-A failed job throws `RenderJobFailedException` (`->errorCode`,
-`->getMessage()`, `->job`; it cost nothing). Waiting longer than `timeout`
-throws `WaitTimeoutException` (`->jobId`, `->lastJob`); the job keeps
-running and can be waited on again.
+Video formats: `mp4`, `webm` (smaller files for the web) and `gif` (no
+sound). Video options, all optional: `frameRate` (1–30), `quality`
+(1–100), `length` (seconds: the pages are stretched or shortened to fit),
+`from` and `to` (render only that part), `splitPages` (one video per page:
+`content` is then a list and `durations` each video's length) and
+`transition` (one transition between every page, or `'none'` for cuts).
+`'subtitles' => 'auto'` in `modifications` makes the subtitles from the
+video's sound (AI credits: 1 per minute).
 
-The `webhookUrl` callback is not signed: treat it as a hint and fetch the
-job with your key, or subscribe to the signed `render.completed` and
+A failed job throws `RenderJobFailedException` (`->errorCode`,
+`->getMessage()`, `->job`; it cost nothing). A canceled job throws
+`RenderJobCanceledException` (`->job`). Waiting stops on any status other
+than `queued` or `running`: a status this version doesn't know throws an
+`SdkException` that names it. Waiting longer than `timeout` throws
+`WaitTimeoutException` (`->jobId`, `->lastJob`); the job keeps running and
+can be waited on again.
+
+The `webhookUrl` callback gets `render.completed`, `render.failed` or
+`render.canceled`. It is not signed: treat it as a hint and fetch the job
+with your key, or subscribe to the signed `render.completed` and
 `render.failed` events instead (see [Webhooks](#webhooks)).
+
+#### Tag a job
+
+`tag` is your own text (up to 1,024 characters), such as an order id. Send
+it with a render job: `renderAsync()`, `renderAndWait()` or a video. It
+comes back as the job's `tag` (or `null`), in the job list, in `webhookUrl`
+callbacks and in `render.*` webhook events. A synchronous image or PDF
+render with a `tag` is a `BadRequestException`.
+
+#### List and cancel jobs
+
+```php
+// Your render jobs, newest first: one page …
+$page = $client->renderJobs->list(['status' => 'queued', 'limit' => 20]);
+$page['jobs'];       // [['id' => …, 'status' => 'queued', 'tag' => 'order-1042', …], …]
+$page['pagination']; // ['nextCursor' => '…', 'hasMore' => true]
+
+// … or all of them.
+foreach ($client->renderJobs->iterate(['status' => 'failed']) as $job) {
+    echo $job['id'], ' ', $job['tag'] ?? '', "\n";
+}
+
+// Cancel a job that hasn't started yet. Nothing is charged.
+$canceled = $client->renderJobs->cancel($accepted['jobId']);
+$canceled['status']; // 'canceled'
+```
+
+The `status` filter takes `queued`, `running`, `succeeded`, `failed` or
+`canceled`. Only a `queued` job can be canceled: one that already started
+or ended is a `ConflictException`.
 
 ## Render log
 
@@ -393,7 +485,7 @@ Every API error is an `ApiException` with `status` (also `getCode()`),
 
 Others: `ApiConnectionException` (no answer), `ApiTimeoutException` (a
 subclass: over `timeout`), `RenderJobFailedException`,
-`DesignJobFailedException`, `WaitTimeoutException`,
+`RenderJobCanceledException`, `DesignJobFailedException`, `WaitTimeoutException`,
 `WebhookSignatureException`. All are in `JamFrame\Exception` and extend
 `SdkException`.
 

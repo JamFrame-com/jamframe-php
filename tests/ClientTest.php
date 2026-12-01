@@ -119,6 +119,10 @@ final class ClientTest extends TestCase
         $this->client->render(['templateId' => 't', 'modifications' => [], 'response' => ['format' => 'png', 'includePages' => []]]);
         self::assertSame('{"templateId":"t","modifications":{},"response":{"format":"png","includePages":[]}}', $this->api->last()->body);
 
+        $this->api->push(200, ['data' => Fixtures::renderResult(['format' => 'pdf'])]);
+        $this->client->render(['templateId' => 't', 'response' => ['format' => 'pdf', 'pdf' => []]]);
+        self::assertSame('{"templateId":"t","response":{"format":"pdf","pdf":{}}}', $this->api->last()->body);
+
         $this->api->push(200, ['post' => ['id' => 'p']]);
         $this->client->social->posts->retry('p');
         self::assertSame('{}', $this->api->last()->body);

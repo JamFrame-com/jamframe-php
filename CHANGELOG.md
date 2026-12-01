@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.1.1
+
+New API features: WebM and GIF videos, more video options, files as the
+answer, PDF details and tools for render jobs.
+
+- `renderFile()` returns the file itself (`response.type: "file"`), not a
+  link. You get a `RenderFile`: the bytes in `content`, plus `contentType`,
+  `fileName`, `renderId`, `credits`, `pages`, `durationMs`, `aiCredits` and
+  `warnings` from the answer's headers.
+- `renderJobs->list()` and `renderJobs->iterate()` list your render jobs,
+  newest first, with a `status` filter.
+- `renderJobs->cancel()` cancels a job that hasn't started yet. Nothing is
+  charged.
+- `tag`: send your own text with a render job (an order id, say). It comes
+  back as the job's `tag`, in the job list and in its webhooks.
+- Waiting for a job (`renderJobs->wait()`, `renderAndWait()`, and `render()`
+  when it gets a job) now keeps polling only while the job is `queued` or
+  `running`. A canceled job throws the new `RenderJobCanceledException`. A
+  status this version doesn't know throws an `SdkException` that names it,
+  instead of polling until the timeout.
+- Videos: the formats `webm` and `gif`; the options `frameRate`, `length`,
+  `from`, `to` and `splitPages`; `quality` for videos too; `durations` in
+  the answer (with `splitPages`).
+- `response.transition`: one transition between every page of a video, or
+  `none` for cuts.
+- Subtitles: cue `words` for word timing, and automatic subtitles
+  (`'subtitles' => 'auto'`).
+- `response.name` names the files. The answer's `name` is the cleaned name.
+- `response.pdf`: the PDF's title, author, subject and keywords, and `dpi`
+  for the paper size.
+- `lang` works on its own now (the design's language). `translateNote` tells
+  the translation what the design is about.
+- Types: the job status `canceled`, the callback event `render.canceled`,
+  the job's `tag` and every new field above.
+- `render()` refuses `response.type: "file"` before sending anything: use
+  `renderFile()`.
+
 ## 0.1.0
 
 The first release, with the same features as the Node.js and Python SDKs.

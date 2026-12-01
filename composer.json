@@ -1,6 +1,6 @@
 {
     "name": "jamframe/jamframe",
-    "description": "PHP client for the JamFrame API: render templates to images, carousels, PDFs and MP4 videos, design templates with AI, run workflows, post to social accounts and verify webhooks.",
+    "description": "PHP client for the JamFrame API: render templates to images, carousels, PDFs and videos, design templates with AI, run workflows, post to social accounts and verify webhooks.",
     "type": "library",
     "license": "MIT",
     "keywords": [

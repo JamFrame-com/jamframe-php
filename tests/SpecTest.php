@@ -38,6 +38,8 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'RenderOptions' => 'RenderOptions',
             'RenderOptions.cmyk' => 'CmykOptions',
             'RenderOptions.compress' => 'CompressOptions',
+            'RenderOptions.pdf' => 'PdfOptions',
+            'RenderOptions.transition' => 'TransitionOptions',
             'SignedUrlRequest' => 'SignedUrlRequest',
             'SignedUrlRequest.response' => 'SignedUrlOptions',
             'SocialPostInput' => 'SocialPostInput',
@@ -110,6 +112,7 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'Transcription' => 'Transcription',
             'Transcription.words' => 'TranscriptWord',
             'SubtitleCue' => 'SubtitleCue',
+            'SubtitleCue.words' => 'SubtitleCueWord',
             'WebhookSubscription' => 'WebhookSubscription',
             'WebhookEvent' => 'WebhookEvent',
             'Workflow' => 'Workflow',
@@ -146,6 +149,22 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
         self::assertSame(self::specFields('WorkflowRun'), array_values(array_diff(self::shapeKeys('WorkflowRunWithRows'), ['rows'])));
     }
 
+    public function testRenderFileTakesARenderRequestForOneFile(): void
+    {
+        // renderFile() leaves out what makes a job or several files; everything else follows the spec.
+        self::assertSame(array_values(array_diff(self::specFields('RenderRequest'), ['webhookUrl', 'tag', 'expiresIn'])), self::shapeKeys('RenderFileRequest'));
+        self::assertSame(array_values(array_diff(self::specFields('RenderOptions'), ['sizes'])), self::shapeKeys('RenderFileOptions'));
+        $request = self::shape('RenderRequest');
+        $fileRequest = self::shape('RenderFileRequest');
+        foreach ($fileRequest as $field => $type) {
+            self::assertSame($field === 'response' ? 'RenderOptions' : $type, $request[$field], "RenderFileRequest.{$field}");
+        }
+        $options = self::shape('RenderOptions');
+        foreach (self::shape('RenderFileOptions') as $field => $type) {
+            self::assertSame($options[$field], $type, "RenderFileOptions.{$field}");
+        }
+    }
+
     public function testTranscribeAndRemoveBackgroundInputs(): void
     {
         self::assertSame(self::specFields('TranscribeRequest'), array_values(array_diff(self::shapeKeys('TranscribeInput'), ['file', 'filename'])));
@@ -178,15 +197,20 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'WebhookSubscription.status' => 'WebhookSubscription.status',
             'RenderOptions.format' => 'RenderFormat',
             'RenderOptions.type' => 'RenderOptions.type',
+            'RenderResult.type' => 'RenderResult.type',
             'RenderOptions.subtitles' => 'RenderOptions.subtitles',
             'RenderResult.format' => 'OutputFormat',
             'RenderOptions.cmyk.profile' => 'CmykProfile',
             'RenderOptions.compress.preset' => 'CompressPreset',
+            'RenderOptions.transition' => 'TransitionType',
+            'RenderOptions.transition.type' => 'TransitionOptions.type',
             'RenderRequest.ai.onError' => 'RenderAiOptions.onError',
             'RenderJob.status' => 'RenderJobStatus',
             'RenderItem.source' => 'RenderSource',
             'RenderItem.status' => 'RenderItem.status',
             'SignedUrlRequest.response.format' => 'SignedUrlOptions.format',
+            'SocialPostInput.response.format' => 'SocialPostRenderOptions.format',
+            'WorkflowDefinition.action.format' => 'WorkflowAction.format',
             'TemplateParameter.type' => 'ParameterType',
             'Design.orientation' => 'Design.orientation',
             'DesignGenerateJob.status' => 'DesignGenerateJob.status',
@@ -237,6 +261,42 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
         self::assertSame(self::specEnum('WebhookEventType'), self::sorted(Types::WEBHOOK_EVENT_TYPES));
     }
 
+    public function testRenderJobListMatchesTheSpec(): void
+    {
+        $operation = self::operation('GET', '/render-jobs');
+        $names = [];
+        $status = null;
+        foreach ((array) ($operation['parameters'] ?? []) as $parameter) {
+            self::assertIsArray($parameter);
+            $parameter = self::parameter($parameter);
+            self::assertIsString($parameter['name'] ?? null);
+            $names[] = $parameter['name'];
+            if ($parameter['name'] === 'status') {
+                $status = $parameter;
+            }
+        }
+        self::assertSame(self::sorted($names), self::shapeKeys('ListRenderJobsParams'));
+        self::assertIsArray($status);
+        self::assertIsArray($status['schema'] ?? null);
+        self::assertSame(self::sorted((array) ($status['schema']['enum'] ?? [])), self::literals('ListRenderJobsParams.status'));
+        self::assertSame(self::specEnum('RenderJob.status'), self::sorted((array) ($status['schema']['enum'] ?? [])), 'the ?status filter vs RenderJob.status');
+
+        $schema = self::dig($operation, 'responses', '200', 'content', 'application/json', 'schema');
+        self::assertIsArray($schema);
+        self::assertSame(self::sorted(array_keys(self::props($schema))), self::shapeKeys('RenderJobPage'));
+    }
+
+    public function testRenderFileReadsEveryHeaderOfAFileAnswer(): void
+    {
+        // RenderFile::fromResponse reads these. A new X-Render-* header in the spec fails here.
+        $headers = self::dig(self::operation('POST', '/render'), 'responses', '200', 'headers');
+        self::assertIsArray($headers);
+        self::assertSame(
+            ['X-Render-AI-Credits', 'X-Render-Credits', 'X-Render-Id', 'X-Render-Ms', 'X-Render-Pages', 'X-Render-Warnings'],
+            self::sorted(array_keys($headers)),
+        );
+    }
+
     // ------------------------------------------------------------ endpoints
 
     /**
@@ -264,7 +324,9 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
         return [
             'POST /auth' => static fn (Client $c) => $c->whoami(),
             'POST /render' => static fn (Client $c) => $c->render(['templateId' => 't']),
+            'GET /render-jobs' => static fn (Client $c) => $c->renderJobs->list(),
             'GET /render-jobs/{id}' => static fn (Client $c) => $c->renderJobs->get('j'),
+            'POST /render-jobs/{id}/cancel' => static fn (Client $c) => $c->renderJobs->cancel('j'),
             'GET /renders' => static fn (Client $c) => $c->renders->list(),
             'GET /renders/{id}' => static fn (Client $c) => $c->renders->get('r'),
             'DELETE /renders/{id}/files' => static fn (Client $c) => $c->renders->deleteFiles('r'),
@@ -381,6 +443,42 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
         $operation = $paths[$path][strtolower($method)] ?? null;
         self::assertIsArray($operation);
         return $operation;
+    }
+
+    /**
+     * `$data[$key1][$key2]…`, failing the test when a level is missing.
+     *
+     * @param array<mixed> $data
+     */
+    private static function dig(array $data, string ...$keys): mixed
+    {
+        $value = $data;
+        foreach ($keys as $key) {
+            self::assertIsArray($value);
+            self::assertArrayHasKey($key, $value, 'no ' . implode('.', $keys));
+            $value = $value[$key];
+        }
+        return $value;
+    }
+
+    /**
+     * A parameter, through its `$ref` to `components/parameters`.
+     *
+     * @param array<mixed> $parameter
+     * @return array<mixed>
+     */
+    private static function parameter(array $parameter): array
+    {
+        $ref = $parameter['$ref'] ?? null;
+        if (!is_string($ref)) {
+            return $parameter;
+        }
+        $components = self::spec()['components'] ?? null;
+        self::assertIsArray($components);
+        self::assertIsArray($components['parameters'] ?? null);
+        $found = $components['parameters'][substr($ref, (int) strrpos($ref, '/') + 1)] ?? null;
+        self::assertIsArray($found, "no parameter {$ref}");
+        return $found;
     }
 
     /**

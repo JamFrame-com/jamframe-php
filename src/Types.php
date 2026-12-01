@@ -150,19 +150,28 @@ namespace JamFrame;
  *
  * ---------------------------------------------------------------- render
  *
+ * When one word of a cue's text is spoken (seconds on the video's timeline).
+ * @phpstan-type SubtitleCueWord array{
+ *     start: float|int,
+ *     end: float|int,
+ * }
+ *
+ * `words`: one entry per word of `text`, for word timing (optional).
  * @phpstan-type SubtitleCue array{
  *     start: float|int,
  *     end: float|int,
  *     text: string,
+ *     words?: list<SubtitleCueWord>,
  * }
  *
- * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`, `audio`,
- * `audio.volume`, `subtitles`, `subtitles.style.<field>`. `null` clears a
- * value; cues only for `subtitles`.
+ * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`,
+ * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
+ * `subtitles` (`"auto"` makes them from the video's sound),
+ * `subtitles.style.<field>`. `null` clears a value; cues only for `subtitles`.
  * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>>
  *
- * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'
- * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'pdf'|'mp4'
+ * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
+ * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
  * @phpstan-type CmykProfile 'fogra39'|'fogra51'|'fogra52'|'fogra47'|'fogra29'|'fogra40'|'fogra45'|'ifra26'|'gracol2013'|'gracol2013-uncoated'|'swop2013'|'japan2011'|'gracol2006'
  * @phpstan-type CompressPreset 'ebook'|'screen'|'printer'|'prepress'
  *
@@ -177,8 +186,29 @@ namespace JamFrame;
  *     dpi?: int,
  * }
  *
+ * PDF only: the document information (title, author, subject, keywords),
+ * and `dpi`, the paper size (the design's pixels per inch; default 96).
+ * @phpstan-type PdfOptions array{
+ *     title?: string,
+ *     author?: string,
+ *     subject?: string,
+ *     keywords?: list<string>,
+ *     dpi?: int,
+ * }
+ *
+ * @phpstan-type TransitionType 'none'|'fade'|'fadeBlack'|'fadeWhite'|'blur'|'slideLeft'|'slideRight'|'slideUp'|'slideDown'|'whip'|'stack'|'wipe'|'wipeLeft'|'wipeUp'|'diagonal'|'split'|'circle'|'zoom'|'zoomOut'|'spin'|'flip'
+ *
+ * Videos only: one transition between every page (`duration` in seconds, 0.1 to 2).
+ * @phpstan-type TransitionOptions array{
+ *     type: TransitionType,
+ *     duration?: int|float,
+ * }
+ *
+ * `type: 'file'` answers with the file itself: use `renderFile()`.
+ * `frameRate`, `length`, `from`, `to`, `splitPages` and `transition` are
+ * for videos; `pdf` for PDFs.
  * @phpstan-type RenderOptions array{
- *     type?: 'url'|'base64',
+ *     type?: 'url'|'base64'|'file',
  *     format?: RenderFormat,
  *     scale?: int|float,
  *     quality?: int,
@@ -186,6 +216,14 @@ namespace JamFrame;
  *     size?: string,
  *     sizes?: list<string>,
  *     subtitles?: 'srt'|'vtt',
+ *     frameRate?: int,
+ *     length?: int|float,
+ *     from?: int|float,
+ *     to?: int|float,
+ *     splitPages?: bool,
+ *     transition?: TransitionType|TransitionOptions,
+ *     name?: string,
+ *     pdf?: PdfOptions,
  *     cmyk?: bool|CmykOptions,
  *     compress?: bool|CompressOptions,
  * }
@@ -194,16 +232,55 @@ namespace JamFrame;
  *     onError?: 'fail'|'fallback',
  * }
  *
+ * `tag` (render jobs only) comes back as the job's `tag`. `lang` alone sets
+ * the design's language; with `translate` it is also the language to
+ * translate into, and `translateNote` says what the design is about.
  * @phpstan-type RenderRequest array{
  *     templateId: string,
  *     modifications?: Modifications,
  *     response?: RenderOptions,
  *     async?: bool,
  *     webhookUrl?: string,
+ *     tag?: string,
  *     expiresIn?: int,
  *     translate?: bool,
  *     lang?: string,
+ *     translateNote?: string,
  *     ai?: RenderAiOptions,
+ * }
+ *
+ * What `renderFile()` takes: a RenderRequest without `webhookUrl`, `tag`
+ * and `expiresIn` (`async` is dropped; `response.type` is always `file`).
+ * @phpstan-type RenderFileRequest array{
+ *     templateId: string,
+ *     modifications?: Modifications,
+ *     response?: RenderFileOptions,
+ *     async?: bool,
+ *     translate?: bool,
+ *     lang?: string,
+ *     translateNote?: string,
+ *     ai?: RenderAiOptions,
+ * }
+ *
+ * RenderOptions without `sizes`: `renderFile()` returns one file.
+ * @phpstan-type RenderFileOptions array{
+ *     type?: 'url'|'base64'|'file',
+ *     format?: RenderFormat,
+ *     scale?: int|float,
+ *     quality?: int,
+ *     includePages?: list<int>,
+ *     size?: string,
+ *     subtitles?: 'srt'|'vtt',
+ *     frameRate?: int,
+ *     length?: int|float,
+ *     from?: int|float,
+ *     to?: int|float,
+ *     splitPages?: bool,
+ *     transition?: TransitionType|TransitionOptions,
+ *     name?: string,
+ *     pdf?: PdfOptions,
+ *     cmyk?: bool|CmykOptions,
+ *     compress?: bool|CompressOptions,
  * }
  *
  * @phpstan-type SizedContent array{
@@ -228,6 +305,8 @@ namespace JamFrame;
  *     renderId: string,
  *     responseTime: int|float,
  *     duration?: int|float,
+ *     durations?: list<int|float>,
+ *     name?: string,
  *     subtitles?: string,
  *     aiCredits?: int,
  * }
@@ -243,7 +322,8 @@ namespace JamFrame;
  *     status: 'queued'|'running',
  * }
  *
- * @phpstan-type RenderJobStatus 'queued'|'running'|'succeeded'|'failed'
+ * `succeeded`, `failed` and `canceled` are final.
+ * @phpstan-type RenderJobStatus 'queued'|'running'|'succeeded'|'failed'|'canceled'
  *
  * @phpstan-type RenderJob array{
  *     id: string,
@@ -251,6 +331,7 @@ namespace JamFrame;
  *     progress: int|float,
  *     format: OutputFormat,
  *     templateId: string|null,
+ *     tag: string|null,
  *     createdAt: string,
  *     startedAt: string|null,
  *     finishedAt: string|null,
@@ -266,6 +347,7 @@ namespace JamFrame;
  *     progress: int|float,
  *     format: OutputFormat,
  *     templateId: string|null,
+ *     tag: string|null,
  *     createdAt: string,
  *     startedAt: string|null,
  *     finishedAt: string|null,
@@ -275,8 +357,19 @@ namespace JamFrame;
  * }
  *
  * @phpstan-type RenderJobCallback array{
- *     event: 'render.completed'|'render.failed',
+ *     event: 'render.completed'|'render.failed'|'render.canceled',
  *     job: RenderJob,
+ * }
+ *
+ * @phpstan-type RenderJobPage array{
+ *     jobs: list<RenderJob>,
+ *     pagination: Pagination,
+ * }
+ *
+ * @phpstan-type ListRenderJobsParams array{
+ *     status?: RenderJobStatus,
+ *     cursor?: string|null,
+ *     limit?: int,
  * }
  *
  * ---------------------------------------------------------------- render log
@@ -465,7 +558,7 @@ namespace JamFrame;
  * }
  *
  * @phpstan-type SocialPostRenderOptions array{
- *     format?: RenderFormat,
+ *     format?: 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4',
  *     scale?: int|float,
  *     quality?: int,
  *     includePages?: list<int>,
@@ -835,7 +928,7 @@ namespace JamFrame;
  *     kind: 'render',
  *     templateId: string,
  *     mapping?: array<string, string>,
- *     format?: OutputFormat,
+ *     format?: 'png'|'jpeg'|'webp'|'pdf'|'mp4',
  *     scale?: int|float,
  *     quality?: int,
  *     includePages?: list<int>,

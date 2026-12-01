@@ -7,12 +7,14 @@ namespace JamFrame;
 use JamFrame\Exception\ApiConnectionException;
 use JamFrame\Exception\ApiException;
 use JamFrame\Exception\RateLimitException;
+use JamFrame\Exception\RenderJobCanceledException;
 use JamFrame\Exception\RenderJobFailedException;
 use JamFrame\Exception\SdkException;
 use JamFrame\Exception\WaitTimeoutException;
 use JamFrame\Http\CurlTransport;
 use JamFrame\Http\Multipart;
 use JamFrame\Http\Request;
+use JamFrame\Http\Response;
 use JamFrame\Http\Transport;
 use JamFrame\Resource\Ai;
 use JamFrame\Resource\DesignJobs;
@@ -28,7 +30,7 @@ use JamFrame\Resource\Workflows;
  * Client for the v1 API.
  *
  * ```php
- * $client = new JamFrame\Client(apiKey: getenv('JAMFRAME_API_KEY'));
+ * $client = new JamFrame\Client(apiKey: getenv('JAMFRAME_API_KEY') ?: null);
  * $out = $client->render(['templateId' => $templateId, 'modifications' => ['title' => 'Hello']]);
  * echo $out['data']['content'];
  * ```
@@ -37,6 +39,7 @@ use JamFrame\Resource\Workflows;
  * Their shapes are in Types (PHPStan / Psalm array shapes).
  *
  * @phpstan-import-type RenderRequest from Types
+ * @phpstan-import-type RenderFileRequest from Types
  * @phpstan-import-type RenderOutput from Types
  * @phpstan-import-type RenderResult from Types
  * @phpstan-import-type RenderJob from Types
@@ -48,7 +51,7 @@ use JamFrame\Resource\Workflows;
 final class Client
 {
     /** The SDK's version (git tags are the versions on Packagist; a test checks the changelog). */
-    public const VERSION = '0.1.0';
+    public const VERSION = '0.1.1';
 
     private const MAX_BACKOFF = 8.0;
 
@@ -155,17 +158,20 @@ final class Client
     }
 
     /**
-     * `POST /render`, synchronously. Images and PDFs answer at once. An MP4
+     * `POST /render`, synchronously. Images and PDFs answer at once. A video
      * waits up to 90 s on the server; if it's still rendering then, the API
      * hands back a job and this method polls it until it's done, so you
      * always get the files. Costs 1 credit per image or PDF page, 1 per video
-     * second.
+     * second. For the file itself (`response.type: "file"`), use renderFile().
      *
      * @param RenderRequest $params
      * @param float|null $waitTimeout If the API hands back a job: seconds to wait for it (default 600).
      * @param float|null $pollInterval First delay between polls, in seconds (default 1).
      * @param (callable(RenderJob): void)|null $onProgress Called with the job after every poll.
      * @return RenderOutput
+     * @throws RenderJobFailedException
+     * @throws RenderJobCanceledException
+     * @throws WaitTimeoutException
      */
     public function render(
         array $params,
@@ -174,6 +180,10 @@ final class Client
         ?callable $onProgress = null,
         ?RequestOptions $options = null,
     ): array {
+        if (($params['response']['type'] ?? null) === 'file') {
+            // Checked before sending: the render would be charged, and its answer isn't JSON.
+            throw new SdkException('response.type "file" answers with the file itself: use renderFile()');
+        }
         unset($params['async']);
         $res = $this->request('POST', '/render', body: $params, idempotent: false, options: $options);
         $body = is_array($res->data) ? $res->data : [];
@@ -188,6 +198,30 @@ final class Client
         /** @var list<string> $warnings */
         $warnings = $body['warnings'] ?? [];
         return ['data' => $data, 'warnings' => $warnings];
+    }
+
+    /**
+     * `POST /render` with `response.type: "file"`: the file itself, not a
+     * link. For one file: an image of one page (pick it with
+     * `includePages`) or a PDF. Videos, `sizes`, `webhookUrl`, `tag`,
+     * `expiresIn` and an image render that makes several files are a
+     * BadRequestException. `async` is dropped. Nothing is stored. Errors and
+     * retries are as for render(): a 429 is retried, a 5xx or a network
+     * error isn't.
+     *
+     * @param RenderFileRequest $params
+     */
+    public function renderFile(array $params, ?RequestOptions $options = null): RenderFile
+    {
+        unset($params['async']);
+        $response = is_array($params['response'] ?? null) ? $params['response'] : [];
+        $params['response'] = ['type' => 'file'] + $response;
+        $res = $this->send('POST', '/render', body: $params, idempotent: false, options: $options, accept: '*/*');
+        $contentType = strtolower($res->headers['content-type'] ?? '');
+        if ($res->status !== 200 || str_starts_with($contentType, 'application/json')) {
+            throw new SdkException(sprintf('Expected the file from POST /render, got HTTP %d (%s): %s', $res->status, $contentType, substr($res->body, 0, 200)));
+        }
+        return RenderFile::fromResponse($res);
     }
 
     /**
@@ -210,13 +244,15 @@ final class Client
 
     /**
      * Queues a render job (`"async": true`) and polls it with backoff until it
-     * succeeds. Throws RenderJobFailedException if it fails (no credits
-     * charged) and WaitTimeoutException if it takes longer than `$timeout`.
+     * succeeds. Throws RenderJobFailedException if it fails and
+     * RenderJobCanceledException if it was canceled (no credits charged for
+     * either), and WaitTimeoutException if it takes longer than `$timeout`.
      *
      * @param RenderRequest $params
      * @param (callable(RenderJob): void)|null $onProgress
      * @return SucceededRenderJob
      * @throws RenderJobFailedException
+     * @throws RenderJobCanceledException
      * @throws WaitTimeoutException
      */
     public function renderAndWait(
@@ -250,6 +286,33 @@ final class Client
         ?RequestOptions $options = null,
         ?Multipart $multipart = null,
     ): ApiResponse {
+        $response = $this->send($method, $path, $query, $body, $idempotent, $options, $multipart);
+        $parsed = Json::decode($response->body);
+        if (is_string($parsed)) {
+            throw new SdkException(sprintf('Expected JSON from %s %s, got: %s', strtoupper($method), $path, substr($parsed, 0, 200)));
+        }
+        return new ApiResponse($response->status, $parsed, $response->headers);
+    }
+
+    /**
+     * Sends one request with the client's auth and retries, and returns the
+     * 2xx response as it came (the body unparsed). A non-2xx answer is thrown
+     * as an ApiException.
+     *
+     * @param array<string, scalar|null> $query
+     * @throws ApiException
+     * @throws ApiConnectionException
+     */
+    private function send(
+        string $method,
+        string $path,
+        array $query = [],
+        mixed $body = null,
+        ?bool $idempotent = null,
+        ?RequestOptions $options = null,
+        ?Multipart $multipart = null,
+        ?string $accept = null,
+    ): Response {
         $method = strtoupper($method);
         $url = $this->baseUrl . $path;
         $pairs = [];
@@ -265,6 +328,9 @@ final class Client
 
         $headers = $this->headers;
         $headers['Authorization'] = 'Bearer ' . $this->apiKey;
+        if ($accept !== null) {
+            $headers['Accept'] = $accept;
+        }
         $payload = null;
         if ($multipart !== null) {
             $headers['Content-Type'] = $multipart->contentType();
@@ -290,15 +356,11 @@ final class Client
                 throw $e;
             }
 
-            $parsed = Json::decode($response->body);
             if ($response->status >= 200 && $response->status < 300) {
-                if (is_string($parsed)) {
-                    throw new SdkException(sprintf('Expected JSON from %s %s, got: %s', $method, $path, substr($parsed, 0, 200)));
-                }
-                return new ApiResponse($response->status, $parsed, $response->headers);
+                return $response;
             }
 
-            $error = ApiException::forStatus($response->status, $parsed, $response->headers);
+            $error = ApiException::forStatus($response->status, Json::decode($response->body), $response->headers);
             if ($canRetry && $error instanceof RateLimitException) {
                 // The rate limiter answers before any handler runs, so even a
                 // render can be sent again: nothing happened the first time.

@@ -16,6 +16,7 @@ final class Json
     private const OBJECT_KEYS = [
         'modifications' => true,
         'response' => true,
+        'pdf' => true,
         'options' => true,
         'captions' => true,
         'mapping' => true,

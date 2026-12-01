@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace JamFrame\Tests;
 
 use JamFrame\Client;
+use JamFrame\Exception\ConflictException;
+use JamFrame\Exception\RenderJobCanceledException;
 use JamFrame\Exception\RenderJobFailedException;
 use JamFrame\Exception\SdkException;
 use JamFrame\Exception\WaitTimeoutException;
@@ -48,9 +50,9 @@ final class RenderTest extends TestCase
     public function testRenderAsyncReturnsTheJob(): void
     {
         $this->api->push(202, ['data' => ['jobId' => 'job_9', 'status' => 'queued']]);
-        $accepted = $this->client->renderAsync(['templateId' => 't', 'webhookUrl' => 'https://hooks.test/x']);
+        $accepted = $this->client->renderAsync(['templateId' => 't', 'webhookUrl' => 'https://hooks.test/x', 'tag' => 'order-1042']);
         self::assertSame(['jobId' => 'job_9', 'status' => 'queued'], $accepted);
-        self::assertSame(['templateId' => 't', 'webhookUrl' => 'https://hooks.test/x', 'async' => true], $this->api->lastJson());
+        self::assertSame(['templateId' => 't', 'webhookUrl' => 'https://hooks.test/x', 'tag' => 'order-1042', 'async' => true], $this->api->lastJson());
     }
 
     public function testRenderAsyncNeedsAJob(): void
@@ -84,6 +86,105 @@ final class RenderTest extends TestCase
             self::assertSame('The render failed', $e->getMessage());
             self::assertSame('job_1', $e->job['id']);
         }
+    }
+
+    public function testACanceledJobThrows(): void
+    {
+        $this->api->push(200, ['job' => Fixtures::renderJob('canceled', ['tag' => 'order-1042'])]);
+        try {
+            $this->client->renderJobs->wait('job_1');
+            self::fail('no exception');
+        } catch (RenderJobCanceledException $e) {
+            self::assertSame('The render job was canceled. No credits were charged.', $e->getMessage());
+            self::assertSame('canceled', $e->job['status']);
+            self::assertSame('order-1042', $e->job['tag']);
+        }
+        self::assertSame([], $this->time->sleeps);
+    }
+
+    public function testRenderAndWaitStopsWhenTheJobIsCanceled(): void
+    {
+        $this->api->push(202, ['data' => ['jobId' => 'job_1', 'status' => 'queued']]);
+        $this->api->push(200, ['job' => Fixtures::renderJob('queued')]);
+        $this->api->push(200, ['job' => Fixtures::renderJob('canceled')]);
+        $this->expectException(RenderJobCanceledException::class);
+        try {
+            $this->client->renderAndWait(['templateId' => 't']);
+        } finally {
+            self::assertCount(3, $this->api->requests);
+            self::assertSame([1.0], $this->time->sleeps);
+        }
+    }
+
+    public function testAnUnknownStatusEndsTheWait(): void
+    {
+        $this->api->push(200, ['job' => Fixtures::renderJob('paused')]);
+        try {
+            $this->client->renderJobs->wait('job_1');
+            self::fail('no exception');
+        } catch (SdkException $e) {
+            self::assertNotInstanceOf(WaitTimeoutException::class, $e);
+            self::assertSame('Render job job_1 has an unknown status: "paused". A newer version of this SDK may know it.', $e->getMessage());
+        }
+        self::assertCount(1, $this->api->requests);
+        self::assertSame([], $this->time->sleeps);
+    }
+
+    public function testRenderStopsOnAnUnknownStatusToo(): void
+    {
+        $this->api->push(202, ['data' => ['jobId' => 'job_1', 'status' => 'running']]);
+        $this->api->push(200, ['job' => Fixtures::renderJob('archived')]);
+        $this->expectException(SdkException::class);
+        $this->expectExceptionMessage('unknown status: "archived"');
+        $this->client->render(['templateId' => 't', 'response' => ['format' => 'mp4']]);
+    }
+
+    public function testListsRenderJobs(): void
+    {
+        $this->api->push(200, ['jobs' => [Fixtures::renderJob('queued', ['tag' => 'order-1042'])], 'pagination' => ['nextCursor' => null, 'hasMore' => false]]);
+        $page = $this->client->renderJobs->list(['status' => 'queued', 'limit' => 10]);
+        self::assertSame('order-1042', $page['jobs'][0]['tag']);
+        self::assertFalse($page['pagination']['hasMore']);
+        self::assertSame('GET', $this->api->last()->method);
+        self::assertSame('/v1/render-jobs?status=queued&limit=10', $this->api->lastPath());
+    }
+
+    public function testIteratesEveryRenderJob(): void
+    {
+        $this->api->push(200, ['jobs' => [Fixtures::renderJob('failed', ['id' => 'a']), Fixtures::renderJob('failed', ['id' => 'b'])], 'pagination' => ['nextCursor' => 'c2', 'hasMore' => true]]);
+        $this->api->push(200, ['jobs' => [Fixtures::renderJob('failed', ['id' => 'c'])], 'pagination' => ['nextCursor' => null, 'hasMore' => false]]);
+        $ids = [];
+        foreach ($this->client->renderJobs->iterate(['status' => 'failed', 'cursor' => 'ignored']) as $job) {
+            $ids[] = $job['id'];
+        }
+        self::assertSame(['a', 'b', 'c'], $ids);
+        self::assertSame('https://api.example.test/v1/render-jobs?status=failed', $this->api->requests[0]->url);
+        self::assertSame('/v1/render-jobs?status=failed&cursor=c2', $this->api->lastPath());
+    }
+
+    public function testCancelsAQueuedJob(): void
+    {
+        $this->api->push(200, ['job' => Fixtures::renderJob('canceled')]);
+        $job = $this->client->renderJobs->cancel('job 1');
+        self::assertSame('canceled', $job['status']);
+        self::assertNull($job['result']);
+        self::assertSame('POST', $this->api->last()->method);
+        self::assertSame('/v1/render-jobs/job%201/cancel', $this->api->lastPath());
+        self::assertNull($this->api->last()->body);
+    }
+
+    public function testCancelingAJobThatStartedIsAConflict(): void
+    {
+        $this->api->push(409, ['error' => 'CONFLICT', 'message' => 'The render job already started (running)']);
+        try {
+            $this->client->renderJobs->cancel('job_1');
+            self::fail('no exception');
+        } catch (ConflictException $e) {
+            self::assertSame(409, $e->status);
+            self::assertSame('CONFLICT', $e->errorCode);
+            self::assertSame('The render job already started (running)', $e->getMessage());
+        }
+        self::assertCount(1, $this->api->requests);
     }
 
     public function testWaitingTooLongThrows(): void
