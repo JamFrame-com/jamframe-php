@@ -72,6 +72,23 @@ final class RenderFileTest extends TestCase
         self::assertSame(['templateId' => 't', 'response' => ['type' => 'file', 'format' => 'pdf']], $this->api->lastJson());
     }
 
+    public function testSendsStorageAndAFailedUploadIsAWarning(): void
+    {
+        $warning = 'response.storage: the files weren\'t saved to "Invoices bucket": Access Denied. They are still in JamFrame.';
+        $this->api->push(200, self::PNG, [
+            'content-type' => 'image/png',
+            'x-render-id' => 'rnd_9',
+            'x-render-warnings' => json_encode([$warning], JSON_THROW_ON_ERROR),
+        ]);
+        $file = $this->client->renderFile(['templateId' => 't', 'response' => ['format' => 'png', 'storage' => ['connection' => 'sc_1', 'folder' => '']]]);
+        self::assertSame(self::PNG, $file->content);
+        self::assertSame([$warning], $file->warnings);
+        self::assertSame(
+            ['templateId' => 't', 'response' => ['type' => 'file', 'format' => 'png', 'storage' => ['connection' => 'sc_1', 'folder' => '']]],
+            $this->api->lastJson(),
+        );
+    }
+
     public function testWithoutResponseOptions(): void
     {
         $this->api->push(200, self::PNG, ['content-type' => 'image/png', 'x-render-id' => 'r', 'x-render-pages' => '1']);

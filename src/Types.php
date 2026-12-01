@@ -204,9 +204,19 @@ namespace JamFrame;
  *     duration?: int|float,
  * }
  *
+ * Also save the files to your own storage: a storage connection's id (up to
+ * 64 characters) and a folder (up to 200 characters: a path in the bucket or
+ * container, `''` for the top, or a Drive folder name or link). Without a
+ * folder, the connection's own folder.
+ * @phpstan-type StorageOptions array{
+ *     connection: string,
+ *     folder?: string,
+ * }
+ *
  * `type: 'file'` answers with the file itself: use `renderFile()`.
  * `frameRate`, `length`, `from`, `to`, `splitPages` and `transition` are
- * for videos; `pdf` for PDFs.
+ * for videos; `pdf` for PDFs. `storage` also saves the files to your own
+ * storage, with every `type`, `sizes` and render jobs.
  * @phpstan-type RenderOptions array{
  *     type?: 'url'|'base64'|'file',
  *     format?: RenderFormat,
@@ -224,6 +234,7 @@ namespace JamFrame;
  *     transition?: TransitionType|TransitionOptions,
  *     name?: string,
  *     pdf?: PdfOptions,
+ *     storage?: StorageOptions,
  *     cmyk?: bool|CmykOptions,
  *     compress?: bool|CompressOptions,
  * }
@@ -279,6 +290,7 @@ namespace JamFrame;
  *     transition?: TransitionType|TransitionOptions,
  *     name?: string,
  *     pdf?: PdfOptions,
+ *     storage?: StorageOptions,
  *     cmyk?: bool|CmykOptions,
  *     compress?: bool|CompressOptions,
  * }
@@ -291,6 +303,28 @@ namespace JamFrame;
  *     pages: list<int>,
  *     url?: string,
  *     urls?: list<string>,
+ * }
+ *
+ * Where a storage connection saves files.
+ * @phpstan-type StorageProvider 's3'|'r2'|'azure'|'google_drive'
+ *
+ * One saved file: its path in the bucket or container (or the Drive folder
+ * and name), and a link to see it (null when there is none).
+ * @phpstan-type StorageResultFile array{
+ *     path: string,
+ *     url: string|null,
+ * }
+ *
+ * With `response.storage`: what was saved to your own storage, or why not.
+ * `provider` is null when the connection was deleted. When `status` is
+ * `failed`, `error` says why and `files` lists the files saved before it.
+ * The render itself succeeded, and its answer has a warning.
+ * @phpstan-type StorageResult array{
+ *     connection: string,
+ *     provider: StorageProvider|null,
+ *     status: 'succeeded'|'failed',
+ *     files: list<StorageResultFile>,
+ *     error?: string,
  * }
  *
  * @phpstan-type RenderResult array{
@@ -309,6 +343,7 @@ namespace JamFrame;
  *     name?: string,
  *     subtitles?: string,
  *     aiCredits?: int,
+ *     storage?: StorageResult,
  * }
  *
  * What `render()` returns: the result, and the API's non-fatal warnings.
@@ -421,6 +456,41 @@ namespace JamFrame;
  *     designId?: string,
  *     cursor?: string|null,
  *     limit?: int,
+ * }
+ *
+ * ---------------------------------------------------------------- storage connections
+ *
+ * The Google account a Google Drive connection saves with.
+ * @phpstan-type StorageGoogleAccount array{
+ *     id: string,
+ *     email: string,
+ *     status: string,
+ * }
+ *
+ * A place of your own where renders can also be saved (`response.storage`).
+ * Added on the app's Storage page; the secret is never returned. Which
+ * fields are set depends on `provider`: `bucket` and `accessKeyId` (S3 and
+ * R2), `region` (S3), `accountId` and `jurisdiction` (R2), `accountName`,
+ * `container` and `sasExpiresAt` (Azure), `googleAccount` (Google Drive;
+ * null when that account was removed). `secretTail` is the secret's last 4
+ * characters.
+ * @phpstan-type StorageConnection array{
+ *     id: string,
+ *     name: string,
+ *     provider: StorageProvider,
+ *     folder: string,
+ *     bucket?: string,
+ *     region?: string,
+ *     accountId?: string,
+ *     jurisdiction?: 'default'|'eu',
+ *     accessKeyId?: string,
+ *     secretTail?: string,
+ *     accountName?: string,
+ *     container?: string,
+ *     sasExpiresAt?: string|null,
+ *     googleAccount?: StorageGoogleAccount|null,
+ *     createdAt: string,
+ *     lastUsedAt: string|null,
  * }
  *
  * ---------------------------------------------------------------- signed URLs

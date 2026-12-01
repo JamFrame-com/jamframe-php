@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace JamFrame\Tests;
 
 use JamFrame\Exception\DesignJobFailedException;
+use JamFrame\Exception\NotFoundException;
 use JamFrame\Exception\SdkException;
 use JamFrame\Upload;
 
@@ -34,6 +35,50 @@ final class ResourcesTest extends TestCase
         self::assertSame('/v1/workflows/w1/runs', $this->api->lastPath());
         $this->api->push(200, $page('subscriptions'));
         self::assertCount(1, iterator_to_array($this->client->webhooks->subscriptions->iterate()));
+    }
+
+    public function testListsStorageConnections(): void
+    {
+        $drive = Fixtures::storageConnection([
+            'id' => 'sc_2',
+            'name' => 'Team Drive',
+            'provider' => 'google_drive',
+            'folder' => 'JamFrame renders',
+            'googleAccount' => ['id' => 'wc_1', 'email' => 'team@example.com', 'status' => 'active'],
+        ]);
+        unset($drive['bucket'], $drive['region'], $drive['accessKeyId'], $drive['secretTail']);
+        $this->api->push(200, ['connections' => [Fixtures::storageConnection(), $drive]]);
+        $connections = $this->client->storageConnections->list();
+        self::assertSame([Fixtures::storageConnection(), $drive], $connections);
+        self::assertSame('google_drive', $connections[1]['provider']);
+        self::assertSame('team@example.com', $connections[1]['googleAccount']['email'] ?? null);
+        self::assertSame('GET', $this->api->last()->method);
+        self::assertSame('/v1/storage-connections', $this->api->lastPath());
+    }
+
+    public function testGetsAStorageConnection(): void
+    {
+        $this->api->push(200, ['connection' => Fixtures::storageConnection()]);
+        $connection = $this->client->storageConnections->get('sc 1');
+        self::assertSame('sc_1', $connection['id']);
+        self::assertSame('acme-invoices', $connection['bucket'] ?? null);
+        self::assertNull($connection['lastUsedAt']);
+        self::assertSame('GET', $this->api->last()->method);
+        self::assertSame('/v1/storage-connections/sc%201', $this->api->lastPath());
+    }
+
+    public function testAnUnknownStorageConnectionIsNotFound(): void
+    {
+        $this->api->push(404, ['error' => 'NOT_FOUND', 'message' => 'Storage connection nope not found in this workspace']);
+        try {
+            $this->client->storageConnections->get('nope');
+            self::fail('no exception');
+        } catch (NotFoundException $e) {
+            self::assertSame(404, $e->status);
+            self::assertSame('NOT_FOUND', $e->errorCode);
+            self::assertSame('Storage connection nope not found in this workspace', $e->getMessage());
+        }
+        self::assertCount(1, $this->api->requests);
     }
 
     public function testGenerateReturnsADesignThatIsReady(): void

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.2
+
+New API feature: save renders to your own storage.
+
+- `response.storage` (`['connection' => …, 'folder' => …]`) also saves the
+  files to an S3 or R2 bucket, an Azure Blob Storage container or a Google
+  Drive folder. `folder` is optional. It works with every response type,
+  with `sizes`, with render jobs and with `renderFile()`.
+- The answer's `storage` says what was saved and where: the connection, the
+  provider, `succeeded` or `failed`, and each file's path and link. A failed
+  upload never fails the render. You get `status` `failed`, the reason in
+  `error`, and a warning. With `renderFile()`, you get only the warning in
+  `warnings`.
+- `storageConnections->list()` and `storageConnections->get($id)` read your
+  storage connections (`GET /storage-connections`), so you can find their
+  ids. You add connections on the app's Storage page. The API never returns
+  their secrets.
+- Types: `StorageOptions`, `StorageResult`, `StorageResultFile`,
+  `StorageProvider`, `StorageConnection` and `StorageGoogleAccount`.
+
 ## 0.1.1
 
 New API features: WebM and GIF videos, more video options, files as the

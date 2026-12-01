@@ -73,6 +73,16 @@ final class RetryTest extends TestCase
         self::assertCount(2, $this->api->requests);
     }
 
+    public function testRetries5xxOnStorageConnectionReads(): void
+    {
+        $this->api->push(503, ['error' => 'INTERNAL', 'message' => 'x'])->push(200, ['connection' => Fixtures::storageConnection()]);
+        self::assertSame('sc_1', $this->client->storageConnections->get('sc_1')['id']);
+        $this->api->push(502, ['error' => 'INTERNAL', 'message' => 'x'])->push(200, ['connections' => [Fixtures::storageConnection()]]);
+        self::assertCount(1, $this->client->storageConnections->list());
+        self::assertCount(4, $this->api->requests);
+        self::assertSame([0.5, 0.5], $this->time->sleeps);
+    }
+
     public function testNeverRetries5xxOnARender(): void
     {
         $this->api->push(502, ['error' => 'INTERNAL', 'message' => 'x']);

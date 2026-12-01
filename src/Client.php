@@ -23,6 +23,7 @@ use JamFrame\Resource\RenderJobs;
 use JamFrame\Resource\Renders;
 use JamFrame\Resource\SignedUrls;
 use JamFrame\Resource\Social;
+use JamFrame\Resource\StorageConnections;
 use JamFrame\Resource\Webhooks;
 use JamFrame\Resource\Workflows;
 
@@ -51,7 +52,7 @@ use JamFrame\Resource\Workflows;
 final class Client
 {
     /** The SDK's version (git tags are the versions on Packagist; a test checks the changelog). */
-    public const VERSION = '0.1.1';
+    public const VERSION = '0.1.2';
 
     private const MAX_BACKOFF = 8.0;
 
@@ -64,6 +65,7 @@ final class Client
     public readonly DesignJobs $designJobs;
     public readonly Renders $renders;
     public readonly RenderJobs $renderJobs;
+    public readonly StorageConnections $storageConnections;
     public readonly SignedUrls $signedUrls;
     public readonly Social $social;
     public readonly Workflows $workflows;
@@ -139,6 +141,7 @@ final class Client
         $this->designJobs = new DesignJobs($this);
         $this->renders = new Renders($this);
         $this->renderJobs = new RenderJobs($this);
+        $this->storageConnections = new StorageConnections($this);
         $this->signedUrls = new SignedUrls($this);
         $this->social = new Social($this);
         $this->workflows = new Workflows($this);
@@ -205,9 +208,10 @@ final class Client
      * link. For one file: an image of one page (pick it with
      * `includePages`) or a PDF. Videos, `sizes`, `webhookUrl`, `tag`,
      * `expiresIn` and an image render that makes several files are a
-     * BadRequestException. `async` is dropped. Nothing is stored. Errors and
-     * retries are as for render(): a 429 is retried, a 5xx or a network
-     * error isn't.
+     * BadRequestException. `async` is dropped. Nothing is stored, except in
+     * your own storage with `response.storage` (a failed upload shows up only
+     * in `warnings`). Errors and retries are as for render(): a 429 is
+     * retried, a 5xx or a network error isn't.
      *
      * @param RenderFileRequest $params
      */

@@ -22,6 +22,46 @@ final class RenderTest extends TestCase
         self::assertSame(['templateId' => 't', 'modifications' => ['title' => 'Hi']], $this->api->lastJson());
     }
 
+    public function testSendsStorageAndReadsWhatWasSaved(): void
+    {
+        $this->api->push(200, ['data' => Fixtures::renderResult(['format' => 'pdf', 'name' => 'Invoice-1042', 'storage' => Fixtures::storageResult()])]);
+        $out = $this->client->render([
+            'templateId' => 't',
+            'response' => ['format' => 'pdf', 'name' => 'Invoice 1042', 'storage' => ['connection' => 'sc_1', 'folder' => 'invoices/2026']],
+        ]);
+        self::assertSame(Fixtures::storageResult(), $out['data']['storage'] ?? null);
+        self::assertSame(
+            ['templateId' => 't', 'response' => ['format' => 'pdf', 'name' => 'Invoice 1042', 'storage' => ['connection' => 'sc_1', 'folder' => 'invoices/2026']]],
+            $this->api->lastJson(),
+        );
+    }
+
+    public function testAFailedUploadIsAWarningNotAnError(): void
+    {
+        $storage = ['connection' => 'sc_9', 'provider' => null, 'status' => 'failed', 'files' => [], 'error' => 'The storage connection was deleted'];
+        $warning = "response.storage: the files weren't saved to your storage: The storage connection was deleted. They are still in JamFrame.";
+        $this->api->push(200, ['data' => Fixtures::renderResult(['storage' => $storage]), 'warnings' => [$warning]]);
+        $out = $this->client->render(['templateId' => 't', 'response' => ['storage' => ['connection' => 'sc_9']]]);
+        $saved = $out['data']['storage'] ?? null;
+        self::assertNotNull($saved);
+        self::assertSame('failed', $saved['status']);
+        self::assertNull($saved['provider']);
+        self::assertSame('The storage connection was deleted', $saved['error'] ?? null);
+        self::assertSame([$warning], $out['warnings']);
+    }
+
+    public function testAJobResultHasTheStorageToo(): void
+    {
+        $storage = ['connection' => 'sc_2', 'provider' => 'google_drive', 'status' => 'succeeded', 'files' => [['path' => 'JamFrame renders/Promo.mp4', 'url' => 'https://drive.google.com/file/d/abc/view']]];
+        $result = Fixtures::renderResult(['format' => 'mp4', 'content' => 'https://cdn.example.test/r/v.mp4', 'storage' => $storage]);
+        $this->api->push(202, ['data' => ['jobId' => 'job_1', 'status' => 'queued']]);
+        $this->api->push(200, ['job' => Fixtures::renderJob('succeeded', ['result' => $result])]);
+        $job = $this->client->renderAndWait(['templateId' => 't', 'response' => ['format' => 'mp4', 'storage' => ['connection' => 'sc_2']]]);
+        self::assertSame($storage, $job['result']['storage'] ?? null);
+        $sent = json_decode((string) $this->api->requests[0]->body, true);
+        self::assertSame(['templateId' => 't', 'response' => ['format' => 'mp4', 'storage' => ['connection' => 'sc_2']], 'async' => true], $sent);
+    }
+
     public function testWarningsAreAlwaysThere(): void
     {
         $this->api->push(200, ['data' => Fixtures::renderResult()]);

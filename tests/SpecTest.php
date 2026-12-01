@@ -40,6 +40,7 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'RenderOptions.compress' => 'CompressOptions',
             'RenderOptions.pdf' => 'PdfOptions',
             'RenderOptions.transition' => 'TransitionOptions',
+            'RenderOptions.storage' => 'StorageOptions',
             'SignedUrlRequest' => 'SignedUrlRequest',
             'SignedUrlRequest.response' => 'SignedUrlOptions',
             'SocialPostInput' => 'SocialPostInput',
@@ -76,6 +77,10 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'DesignGenerateCallback' => 'DesignGenerateCallback',
             'RenderResult' => 'RenderResult',
             'SizedContent' => 'SizedContent',
+            'StorageResult' => 'StorageResult',
+            'StorageResult.files' => 'StorageResultFile',
+            'StorageConnection' => 'StorageConnection',
+            'StorageConnection.googleAccount' => 'StorageGoogleAccount',
             'RenderJob' => 'RenderJob',
             'RenderJobCallback' => 'RenderJobCallback',
             'RenderItem' => 'RenderItem',
@@ -205,6 +210,10 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'RenderOptions.transition' => 'TransitionType',
             'RenderOptions.transition.type' => 'TransitionOptions.type',
             'RenderRequest.ai.onError' => 'RenderAiOptions.onError',
+            'StorageResult.provider' => 'StorageResult.provider',
+            'StorageResult.status' => 'StorageResult.status',
+            'StorageConnection.provider' => 'StorageProvider',
+            'StorageConnection.jurisdiction' => 'StorageConnection.jurisdiction',
             'RenderJob.status' => 'RenderJobStatus',
             'RenderItem.source' => 'RenderSource',
             'RenderItem.status' => 'RenderItem.status',
@@ -327,6 +336,8 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'GET /render-jobs' => static fn (Client $c) => $c->renderJobs->list(),
             'GET /render-jobs/{id}' => static fn (Client $c) => $c->renderJobs->get('j'),
             'POST /render-jobs/{id}/cancel' => static fn (Client $c) => $c->renderJobs->cancel('j'),
+            'GET /storage-connections' => static fn (Client $c) => $c->storageConnections->list(),
+            'GET /storage-connections/{id}' => static fn (Client $c) => $c->storageConnections->get('s'),
             'GET /renders' => static fn (Client $c) => $c->renders->list(),
             'GET /renders/{id}' => static fn (Client $c) => $c->renders->get('r'),
             'DELETE /renders/{id}/files' => static fn (Client $c) => $c->renders->deleteFiles('r'),
@@ -578,12 +589,19 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
         return self::sorted(array_unique($keys));
     }
 
-    /** @return list<string> */
+    /**
+     * The enum's values, without `null` (the shape says `|null` for that).
+     *
+     * @return list<string>
+     */
     private static function specEnum(string $pointer): array
     {
         $values = [];
         foreach (self::parts(self::at($pointer)) as $part) {
             foreach ((array) ($part['enum'] ?? []) as $value) {
+                if ($value === null) {
+                    continue;
+                }
                 $values[] = is_bool($value) ? ($value ? 'true' : 'false') : (is_scalar($value) ? (string) $value : '');
             }
         }

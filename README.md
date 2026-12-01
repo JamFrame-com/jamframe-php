@@ -286,6 +286,41 @@ The `status` filter takes `queued`, `running`, `succeeded`, `failed` or
 `canceled`. Only a `queued` job can be canceled: one that already started
 or ended is a `ConflictException`.
 
+### Save to your own storage
+
+`response.storage` also saves the files to your own S3 or R2 bucket, Azure
+Blob Storage container or Google Drive folder. Add the connection once on
+the app's **Storage** page, then name it in a render. The files still get
+their usual links.
+
+```php
+$out = $client->render([
+    'templateId' => $templateId,
+    'response' => [
+        'format' => 'pdf',
+        'name' => 'Invoice 1042',
+        'storage' => ['connection' => 'sc4f1d0c3a9b2e7f6a1c5d8e09', 'folder' => 'invoices/2026'],
+    ],
+]);
+$out['data']['storage'];
+// ['connection' => 'sc4f…', 'provider' => 's3', 'status' => 'succeeded',
+//  'files' => [['path' => 'invoices/2026/Invoice-1042.pdf', 'url' => 'https://…']]]
+
+// Find the connection ids (the API never returns their secrets).
+foreach ($client->storageConnections->list() as $connection) {
+    echo $connection['id'], ' ', $connection['name'], ' ', $connection['provider'], "\n";
+}
+$connection = $client->storageConnections->get('sc4f1d0c3a9b2e7f6a1c5d8e09');
+```
+
+Without `folder`, files go to the connection's own folder (`''` is the top
+of the bucket). It works with every response type, with `sizes`, with
+render jobs (`$job['result']['storage']`) and with `renderFile()`. An
+unknown connection is a `BadRequestException` before anything renders. A
+failed upload never fails the render: `storage['status']` is `'failed'`,
+`storage['error']` says why, and `warnings` has a line about it (with
+`renderFile()`, only the warning).
+
 ## Render log
 
 ```php
