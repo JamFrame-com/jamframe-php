@@ -51,14 +51,25 @@ namespace JamFrame;
  *     updatedAt: string,
  * }
  *
- * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'audio'|'subtitles'|'variable'
+ * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'table'|'audio'|'subtitles'|'variable'
  *
+ * A table parameter's column: its `key` is what the table's rows take;
+ * `type` `image` (cells take an image URL) or `qr` (the value of a QR code).
+ * @phpstan-type TableColumnInfo array{
+ *     key: string,
+ *     title: string,
+ *     type?: 'image'|'qr',
+ * }
+ *
+ * Tables: `columns` in order, and the sample `rows` as a request sends them.
  * @phpstan-type TemplateParameter array{
  *     key: string,
  *     type: ParameterType,
  *     pages: list<int>,
  *     example: string,
  *     prompt?: string,
+ *     columns?: list<TableColumnInfo>,
+ *     rows?: list<array<string, string|int>>,
  * }
  *
  * @phpstan-type TemplateSize array{
@@ -164,11 +175,17 @@ namespace JamFrame;
  *     words?: list<SubtitleCueWord>,
  * }
  *
+ * One row of a table: an array keyed by column (`_row`: `group` or
+ * `subtotal`, `_indent`: 1 to 3), or its cells in column order.
+ * @phpstan-type TableRow array<string, string|int|float|bool|null>|list<string|int|float|bool|null>
+ *
  * Keys: `title`, `page2@title`, `title.color`, `page2@title.color`,
  * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
  * `subtitles` (`"auto"` makes them from the video's sound),
- * `subtitles.style.<field>`. `null` clears a value; cues only for `subtitles`.
- * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>>
+ * `subtitles.style.<field>`, a table's key (`items`: its rows, or text with
+ * one row per line). `null` clears a value; lists: cues for `subtitles`,
+ * rows for a table.
+ * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>|list<TableRow>>
  *
  * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
  * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'pdf'|'mp4'|'webm'|'gif'

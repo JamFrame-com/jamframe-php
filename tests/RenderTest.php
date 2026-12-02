@@ -22,6 +22,26 @@ final class RenderTest extends TestCase
         self::assertSame(['templateId' => 't', 'modifications' => ['title' => 'Hi']], $this->api->lastJson());
     }
 
+    public function testSendsATablesRowsAsGiven(): void
+    {
+        $this->api->push(200, ['data' => Fixtures::renderResult(['format' => 'pdf'])]);
+        $items = [
+            ['description' => 'Menu board redesign', 'qty' => 1, 'rate' => 450],
+            ['_row' => 'group', 'description' => 'Photos'],
+            ['description' => 'Retouching', '_indent' => 1, 'qty' => 30, 'rate' => 8],
+            ['Rush fee', 1, 150, null],
+        ];
+        $this->client->render(['templateId' => 'doc-invoice', 'modifications' => ['items' => $items, 'currency' => 'EUR'], 'response' => ['format' => 'pdf']]);
+        self::assertSame(
+            '{"templateId":"doc-invoice","modifications":{"items":[{"description":"Menu board redesign","qty":1,"rate":450},{"_row":"group","description":"Photos"},{"description":"Retouching","_indent":1,"qty":30,"rate":8},["Rush fee",1,150,null]],"currency":"EUR"},"response":{"format":"pdf"}}',
+            (string) $this->api->last()->body,
+        );
+        // An empty list stays a list (it empties the table), not an object.
+        $this->api->push(200, ['data' => Fixtures::renderResult()]);
+        $this->client->render(['templateId' => 'doc-invoice', 'modifications' => ['items' => []]]);
+        self::assertSame('{"templateId":"doc-invoice","modifications":{"items":[]}}', (string) $this->api->last()->body);
+    }
+
     public function testSendsStorageAndReadsWhatWasSaved(): void
     {
         $this->api->push(200, ['data' => Fixtures::renderResult(['format' => 'pdf', 'name' => 'Invoice-1042', 'storage' => Fixtures::storageResult()])]);

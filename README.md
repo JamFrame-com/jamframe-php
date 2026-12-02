@@ -170,6 +170,36 @@ An empty PHP array is sent as a JSON object (`{}`) under keys that hold
 objects (`modifications`, `response`, `options`, …) and as a list (`[]`)
 elsewhere. Pass `new \stdClass()` to force an object anywhere.
 
+### Tables
+
+A table's key takes its rows: a list of arrays keyed by column, or text with
+one row per line and cells split by `|`. `$client->designs->get($id)` lists a
+table as a parameter of type `table`, with its `columns` and sample `rows`. A
+table can add pages for long lists, and its columns can work values out with
+formulas, like the library invoices' amounts from `qty * rate`.
+
+```php
+// A library invoice: the items go into its table; it adds pages when they don't fit.
+$client->render([
+    'templateId' => 'doc-invoice',
+    'modifications' => [
+        'client' => 'Corner Café',
+        'currency' => 'EUR',
+        'items' => [
+            ['description' => 'Menu board redesign', 'qty' => 1, 'rate' => 450],
+            ['_row' => 'group', 'description' => 'Photos'],
+            ['description' => 'Retouching', '_indent' => 1, 'qty' => 30, 'rate' => 8],
+        ],
+        'total' => '€690.00',
+    ],
+    'response' => ['format' => 'pdf'],
+]);
+```
+
+`'_row' => 'group'` makes a heading across the table, `'_row' => 'subtotal'` a
+bold row with a line above, and `'_indent'` (1 to 3) moves a row in. At most
+500 rows.
+
 ### The file itself
 
 ```php
