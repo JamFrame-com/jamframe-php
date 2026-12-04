@@ -51,7 +51,7 @@ namespace JamFrame;
  *     updatedAt: string,
  * }
  *
- * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'table'|'audio'|'subtitles'|'variable'
+ * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'table'|'audio'|'subtitles'|'variable'|'voiceover'
  *
  * A table parameter's column: its `key` is what the table's rows take;
  * `type` `image` (cells take an image URL) or `qr` (the value of a QR code).

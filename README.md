@@ -112,7 +112,9 @@ Modification keys: `title` sets every layer with that key and every
 `{{title}}` placeholder; `page2@title` only on page 2; `title.color` (also
 `.fontSize`, `.hidden`, `.fill`, `.opacity`, …) overrides a style; `audio`,
 `audio.volume`, `subtitles` and `subtitles.style.<field>` change a video's
-sound and subtitles. Keys that match nothing come back in `warnings`.
+sound and subtitles; `voiceover`, `voiceover.voice` and `voiceover.speed`
+change what its voiceover says and how. Keys that match nothing come back in
+`warnings`.
 
 ```php
 // A carousel: one URL per page.
@@ -271,7 +273,9 @@ sound). Video options, all optional: `frameRate` (1–30), `quality`
 `content` is then a list and `durations` each video's length) and
 `transition` (one transition between every page, or `'none'` for cuts).
 `'subtitles' => 'auto'` in `modifications` makes the subtitles from the
-video's sound (AI credits: 1 per minute).
+video's sound (AI credits: 1 per minute). A template's voiceover script says
+each render's values (`{{price}}`); `'voiceover.voice' => 'Puck'` changes the
+voice, and `'voiceover'` sends new words, a paragraph per page.
 
 A failed job throws `RenderJobFailedException` (`->errorCode`,
 `->getMessage()`, `->job`; it cost nothing). A canceled job throws
