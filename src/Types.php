@@ -700,6 +700,7 @@ namespace JamFrame;
  *     attempts: int,
  *     nextAttemptAt?: string|null,
  *     publishedAt?: string|null,
+ *     credits?: int|null,
  * }
  *
  * @phpstan-type SocialPostStatus 'draft'|'scheduled'|'queued'|'rendering'|'publishing'|'published'|'partial'|'failed'|'canceled'
@@ -734,6 +735,7 @@ namespace JamFrame;
  *     accountId: string,
  *     platform: SocialPlatform,
  *     accountName: string,
+ *     credits: int,
  *     errors: list<SocialIssue>,
  *     warnings: list<SocialIssue>,
  * }

@@ -52,7 +52,7 @@ use JamFrame\Resource\Workflows;
 final class Client
 {
     /** The SDK's version (git tags are the versions on Packagist; a test checks the changelog). */
-    public const VERSION = '0.1.4';
+    public const VERSION = '0.1.5';
 
     private const MAX_BACKOFF = 8.0;
 
