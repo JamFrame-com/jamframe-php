@@ -70,6 +70,7 @@ namespace JamFrame;
  *     prompt?: string,
  *     columns?: list<TableColumnInfo>,
  *     rows?: list<array<string, string|int>>,
+ *     repeat?: bool,
  * }
  *
  * @phpstan-type TemplateSize array{
@@ -183,8 +184,10 @@ namespace JamFrame;
  * `page.backgroundColor`, `audio`, `audio.volume`, `page2@audio`,
  * `subtitles` (`"auto"` makes them from the video's sound),
  * `subtitles.style.<field>`, a table's key (`items`: its rows, or text with
- * one row per line). `null` clears a value; lists: cues for `subtitles`,
- * rows for a table.
+ * one row per line), a repeating group's key (its items, an array per item
+ * keyed by field), an image's `photo.autoCrop` (`true`: crop this render's
+ * picture around its faces and main subject). `null` clears a value; lists:
+ * cues for `subtitles`, rows for a table, items for a repeating group.
  * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>|list<TableRow>>
  *
  * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
@@ -546,7 +549,7 @@ namespace JamFrame;
  *
  * ---------------------------------------------------------------- social
  *
- * @phpstan-type SocialPlatform 'instagram'|'facebook'|'linkedin'|'linkedin_page'|'x'|'tiktok'|'youtube'|'pinterest'|'bluesky'|'buffer'
+ * @phpstan-type SocialPlatform 'instagram'|'facebook'|'linkedin'|'linkedin_page'|'x'|'tiktok'|'youtube'|'pinterest'|'bluesky'|'threads'|'buffer'
  *
  * @phpstan-type SocialAccount array{
  *     id: string,
@@ -614,6 +617,17 @@ namespace JamFrame;
  *     altText?: string,
  * }
  *
+ * Threads: captions up to 500 characters and 5 different links; one image or
+ * video, or a carousel of 2 to 20. `replyControl`: who can reply (default
+ * everyone); `topicTag`: the post's one topic, without # (default: the
+ * caption's first #tag); `aiGenerated`: labels the post as made with AI.
+ * @phpstan-type ThreadsPostOptions array{
+ *     altText?: string,
+ *     replyControl?: 'everyone'|'accounts_you_follow'|'followers_only'|'mentioned_only',
+ *     topicTag?: string,
+ *     aiGenerated?: bool,
+ * }
+ *
  * @phpstan-type BufferPostOptions array{
  *     mode?: 'queue'|'next'|'now'|'draft',
  *     instagramType?: 'post'|'story'|'reel',
@@ -634,6 +648,7 @@ namespace JamFrame;
  *     youtube?: YouTubePostOptions,
  *     pinterest?: PinterestPostOptions,
  *     bluesky?: BlueskyPostOptions,
+ *     threads?: ThreadsPostOptions,
  *     buffer?: BufferPostOptions,
  * }
  *
