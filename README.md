@@ -117,6 +117,11 @@ change what its voiceover says and how; `photo.autoCrop` (`true`) crops this
 render's picture around its faces and main subject (free). Keys that match
 nothing come back in `warnings`.
 
+A value too long for its text box is also in `warnings`, with about how many
+characters fit. With `title.shrinkToFit` (`true`) the text shrinks to its
+`title.minFontSize`, and below that, down to 12 px, if it would still be cut
+off.
+
 ```php
 // A carousel: one URL per page.
 $carousel = $client->render([
@@ -467,6 +472,26 @@ foreach ($client->social->posts->iterate(['status' => 'attention']) as $p) {
     echo $p['id'], "\n";
 }
 ```
+
+A first comment goes up right after the post, for example with a link. LinkedIn
+accounts can always have one. A Facebook Page can only when its account's
+`firstComment` is `true` (it was connected with permission to comment), so
+check that first:
+
+```php
+$pages = array_values(array_filter($accounts, fn ($a) => $a['platform'] === 'facebook' && ($a['firstComment'] ?? false)));
+if ($pages !== []) {
+    $client->social->posts->create([
+        'renderId' => $renderId,
+        'accounts' => [$pages[0]['id']],
+        'caption' => 'Spring sale starts today',
+        'options' => ['facebook' => ['firstComment' => 'Shop the sale: https://example.com/sale']], // or linkedin, linkedin_page
+    ]);
+}
+```
+
+If the comment can't be posted, the post still goes out, with a warning in
+`targets[].warnings`.
 
 If any account can't take the post, nothing is created and a
 `BadRequestException` lists every problem in `->detail['targets']`.

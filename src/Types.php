@@ -366,7 +366,9 @@ namespace JamFrame;
  *     storage?: StorageResult,
  * }
  *
- * What `render()` returns: the result, and the API's non-fatal warnings.
+ * What `render()` returns: the result, and the API's non-fatal warnings, such
+ * as modification keys that matched nothing or a value too long for its text
+ * box (with about how many characters fit).
  * @phpstan-type RenderOutput array{
  *     data: RenderResult,
  *     warnings: list<string>,
@@ -551,6 +553,9 @@ namespace JamFrame;
  *
  * @phpstan-type SocialPlatform 'instagram'|'facebook'|'linkedin'|'linkedin_page'|'x'|'tiktok'|'youtube'|'pinterest'|'bluesky'|'threads'|'buffer'
  *
+ * `firstComment`: posts to it can have a first comment
+ * (`options.<platform>.firstComment`). Always `true` for LinkedIn; for a
+ * Facebook Page, `true` when it was connected with permission to comment.
  * @phpstan-type SocialAccount array{
  *     id: string,
  *     platform: SocialPlatform,
@@ -562,6 +567,7 @@ namespace JamFrame;
  *     statusReason?: string|null,
  *     sandbox: bool,
  *     reconnectBy?: string|null,
+ *     firstComment?: bool,
  *     createdAt: string,
  *     lastPostedAt?: string|null,
  * }
@@ -570,10 +576,17 @@ namespace JamFrame;
  *     shareToFeed?: bool,
  * }
  *
+ * Facebook: `title` is the video title (255 characters). `firstComment` is
+ * posted as the Page's comment right after the post (1,250 characters), only
+ * for Pages whose account has `firstComment` `true`. If it can't be posted,
+ * the post still goes out, with a warning.
  * @phpstan-type FacebookPostOptions array{
  *     title?: string,
+ *     firstComment?: string,
  * }
  *
+ * LinkedIn: `firstComment` is posted as a comment right after the post
+ * (1,250 characters).
  * @phpstan-type LinkedInPostOptions array{
  *     firstComment?: string,
  *     documentTitle?: string,
