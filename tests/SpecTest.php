@@ -70,6 +70,7 @@ final class SpecTest extends \PHPUnit\Framework\TestCase
             'AuthResult' => 'AuthResult',
             'Pagination' => 'Pagination',
             'Design' => 'Design',
+            'Design.folder' => 'DesignFolder',
             'DesignDetail' => 'DesignDetail',
             'TemplateParameter' => 'TemplateParameter',
             'TemplateParameter.columns' => 'TableColumnInfo',

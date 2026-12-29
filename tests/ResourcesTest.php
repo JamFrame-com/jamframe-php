@@ -23,6 +23,29 @@ final class ResourcesTest extends TestCase
         self::assertSame('/v1/designs?source=library&cursor=c2&limit=2', $this->api->lastPath());
     }
 
+    public function testListsAndIteratesOneFolder(): void
+    {
+        $inFolder = static fn (string $id): array => Fixtures::design($id) + ['folder' => ['id' => 'fld_1', 'name' => 'Sunny Bakery']];
+        $this->api->push(200, ['designs' => [$inFolder('a')], 'pagination' => ['nextCursor' => null, 'hasMore' => false]]);
+        $page = $this->client->designs->list(['folder' => 'Sunny Bakery', 'q' => 'poster']);
+        self::assertSame('Sunny Bakery', $page['designs'][0]['folder']['name'] ?? null);
+        self::assertSame('/v1/designs?q=poster&folder=Sunny%20Bakery', $this->api->lastPath());
+
+        $this->api->push(200, ['designs' => [$inFolder('a')], 'pagination' => ['nextCursor' => 'c2', 'hasMore' => true]]);
+        $this->api->push(200, ['designs' => [$inFolder('b')], 'pagination' => ['nextCursor' => null, 'hasMore' => false]]);
+        $designs = iterator_to_array($this->client->designs->iterate(['folder' => 'fld_1']), false);
+        self::assertSame(['a', 'b'], array_column($designs, 'id'));
+        self::assertSame('/v1/designs?folder=fld_1&cursor=c2', $this->api->lastPath());
+    }
+
+    public function testAFolderThatDoesNotExistIsNotFound(): void
+    {
+        $this->api->push(404, ['error' => 'NOT_FOUND', 'message' => 'No folder "Bakery" in this workspace. Its folders: "Sunny Bakery".']);
+        $this->expectException(NotFoundException::class);
+        $this->expectExceptionMessage('Its folders: "Sunny Bakery"');
+        $this->client->designs->list(['folder' => 'Bakery']);
+    }
+
     public function testEveryIteratorPages(): void
     {
         $page = static fn (string $key): array => [$key => [['id' => '1']], 'pagination' => ['nextCursor' => null, 'hasMore' => false]];

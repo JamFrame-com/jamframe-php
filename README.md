@@ -79,6 +79,11 @@ foreach ($client->designs->iterate(['source' => 'library', 'q' => 'reel']) as $p
     echo $preset['id'], ' ', $preset['name'], $preset['animated'] ? ' (video)' : '', "\n";
 }
 
+// One folder of the app's Templates page, by its name (ignoring case) or id. Your own templates only.
+foreach ($client->designs->iterate(['folder' => 'Sunny Bakery']) as $design) {
+    echo $design['name'], ' in ', $design['folder']['name'] ?? 'no folder', "\n";
+}
+
 // What a template takes: parameters (keys for 'modifications'), page count, saved sizes.
 $design = $client->designs->get('clx8m2k3p0002abcd1234efgh');
 $design['parameters']; // [['key' => 'title', 'type' => 'text', 'pages' => [1, 2, 3], 'example' => '…'], …]

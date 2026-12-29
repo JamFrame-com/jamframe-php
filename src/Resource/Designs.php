@@ -27,6 +27,11 @@ final class Designs extends Resource
      * `GET /designs`: one page, newest first. `source: 'library'` lists the
      * template library; `q` keeps the names containing it (ignoring case).
      *
+     * `folder` keeps the designs in one folder of the app's Templates page, by
+     * its name (ignoring case) or its id. It works only with the workspace's
+     * own designs (`source` `library` is a `400`). A folder that doesn't exist
+     * is a NotFoundException, whose message names the workspace's folders.
+     *
      * @param ListDesignsParams $params
      * @return DesignPage
      */
@@ -35,6 +40,7 @@ final class Designs extends Resource
         $query = [
             'source' => $params['source'] ?? null,
             'q' => $params['q'] ?? null,
+            'folder' => $params['folder'] ?? null,
             'cursor' => $params['cursor'] ?? null,
             'limit' => $params['limit'] ?? null,
         ];

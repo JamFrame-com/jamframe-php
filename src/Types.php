@@ -41,6 +41,16 @@ namespace JamFrame;
  *
  * ---------------------------------------------------------------- designs
  *
+ * A folder on the app's Templates page.
+ * @phpstan-type DesignFolder array{
+ *     id: string,
+ *     name: string,
+ * }
+ *
+ * `folder` is the folder it is in on the app's Templates page; `null` for none,
+ * and for library templates. Only `designs->list()`, `iterate()` and `get()`
+ * have it: webhook events and other answers leave it out. Moving a template to
+ * another folder doesn't change `updatedAt` or send an event.
  * @phpstan-type Design array{
  *     id: string,
  *     name: string,
@@ -49,6 +59,7 @@ namespace JamFrame;
  *     animated: bool,
  *     createdAt: string,
  *     updatedAt: string,
+ *     folder?: DesignFolder|null,
  * }
  *
  * @phpstan-type ParameterType 'text'|'image'|'qr'|'shape'|'video'|'table'|'audio'|'subtitles'|'variable'|'voiceover'
@@ -88,6 +99,7 @@ namespace JamFrame;
  *     animated: bool,
  *     createdAt: string,
  *     updatedAt: string,
+ *     folder?: DesignFolder|null,
  *     parameters: list<TemplateParameter>,
  *     sizes: list<TemplateSize>,
  * }
@@ -97,9 +109,11 @@ namespace JamFrame;
  *     pagination: Pagination,
  * }
  *
+ * `folder`: a folder's name (ignoring case) or id; not with `source` `library`.
  * @phpstan-type ListDesignsParams array{
  *     source?: 'workspace'|'library',
  *     q?: string,
+ *     folder?: string,
  *     cursor?: string|null,
  *     limit?: int,
  * }
@@ -132,6 +146,7 @@ namespace JamFrame;
  *     animated: bool,
  *     createdAt: string,
  *     updatedAt: string,
+ *     folder?: DesignFolder|null,
  *     parameters: list<TemplateParameter>,
  *     sizes: list<TemplateSize>,
  *     editorUrl?: string,
