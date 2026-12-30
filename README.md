@@ -234,6 +234,9 @@ marks that show where to cut:
 $client->render(['templateId' => $templateId, 'response' => ['format' => 'pdf', 'pdf' => ['dpi' => 300, 'bleed' => '3mm', 'cropMarks' => true]]]);
 ```
 
+If it wants no fonts in the file, add `'outlineText' => true`: the text is
+drawn as shapes, and can't be selected or searched any more.
+
 **Experimental, PDF only:** `response.cmyk` (`true`, or `['profile' => 'gracol2013']`)
 converts the colours to CMYK for print, and `response.compress` (`true`, or
 `['preset' => 'printer']`) makes the file smaller. Their options and output

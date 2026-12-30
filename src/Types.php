@@ -239,6 +239,8 @@ namespace JamFrame;
  * design's mirrored edges (a length with its unit such as `'3mm'`, `'0.125in'`
  * or `'9pt'`, or a number of the design's pixels; up to 1 inch), and
  * `cropMarks`, thin lines at the corners that show where to cut.
+ * `outlineText` draws the text as shapes, so that the file has no fonts; it
+ * looks the same, but can't be selected, searched or read aloud any more.
  * @phpstan-type PdfOptions array{
  *     title?: string,
  *     author?: string,
@@ -247,6 +249,7 @@ namespace JamFrame;
  *     dpi?: int,
  *     bleed?: string|int|float,
  *     cropMarks?: bool,
+ *     outlineText?: bool,
  * }
  *
  * @phpstan-type TransitionType 'none'|'fade'|'fadeBlack'|'fadeWhite'|'blur'|'slideLeft'|'slideRight'|'slideUp'|'slideDown'|'whip'|'stack'|'wipe'|'wipeLeft'|'wipeUp'|'diagonal'|'split'|'circle'|'zoom'|'zoomOut'|'spin'|'flip'
