@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace JamFrame\Tests;
 
+use JamFrame\Exception\ApiException;
 use JamFrame\Exception\DesignJobFailedException;
 use JamFrame\Exception\NotFoundException;
 use JamFrame\Exception\SdkException;
@@ -44,6 +45,151 @@ final class ResourcesTest extends TestCase
         $this->expectException(NotFoundException::class);
         $this->expectExceptionMessage('Its folders: "Sunny Bakery"');
         $this->client->designs->list(['folder' => 'Bakery']);
+    }
+
+    public function testDuplicatesWithANameAndFolderOrWithoutABody(): void
+    {
+        $this->api->push(201, ['design' => Fixtures::design('tpl_2')]);
+        $copy = $this->client->designs->duplicate('tpl 1', ['name' => 'Spring menu', 'folder' => 'Sunny Bakery']);
+        self::assertSame('tpl_2', $copy['id']);
+        self::assertSame('POST', $this->api->last()->method);
+        self::assertSame('/v1/designs/tpl%201/duplicate', $this->api->lastPath());
+        self::assertSame(['name' => 'Spring menu', 'folder' => 'Sunny Bakery'], $this->api->lastJson());
+
+        // An empty object would be refused, so nothing is sent.
+        $this->api->push(201, ['design' => Fixtures::design('tpl_3')]);
+        $this->client->designs->duplicate('tpl_1');
+        self::assertNull($this->api->last()->body);
+
+        $this->api->push(201, ['design' => Fixtures::design('tpl_4')]);
+        $this->client->designs->duplicate('tpl_1', ['folder' => null]);
+        self::assertSame(['folder' => null], $this->api->lastJson());
+    }
+
+    public function testRenamesMovesAndDeletesATemplate(): void
+    {
+        $this->api->push(200, ['design' => Fixtures::design('tpl_1')]);
+        self::assertSame('tpl_1', $this->client->designs->update('tpl_1', ['name' => 'Summer menu'])['id']);
+        self::assertSame('PATCH', $this->api->last()->method);
+        self::assertSame(['name' => 'Summer menu'], $this->api->lastJson());
+
+        $this->api->push(200, ['design' => Fixtures::design('tpl_1')]);
+        $this->client->designs->update('tpl_1', ['folder' => null]);
+        self::assertSame(['folder' => null], $this->api->lastJson());
+
+        $this->api->push(204);
+        $this->client->designs->delete('tpl_1');
+        self::assertSame('DELETE', $this->api->last()->method);
+        self::assertSame('/v1/designs/tpl_1', $this->api->lastPath());
+    }
+
+    public function testOnlyChangesThatAreSafeToRepeatAreRetried(): void
+    {
+        $retried = [
+            fn () => $this->client->designs->update('t', ['name' => 'n']),
+            fn () => $this->client->designs->delete('t'),
+            fn () => $this->client->assets->update('a', ['name' => 'n']),
+            fn () => $this->client->assets->delete('a'),
+        ];
+        $sentOnce = [
+            fn () => $this->client->designs->duplicate('t'),
+            fn () => $this->client->assets->upload(['url' => 'https://example.test/logo.png']),
+            fn () => $this->client->assets->createColor(['hex' => '#e11d48']),
+            fn () => $this->client->social->posts->update('p', ['caption' => 'c']),
+        ];
+        foreach ([[$retried, 3], [$sentOnce, 1]] as [$calls, $expected]) {
+            foreach ($calls as $i => $call) {
+                $before = count($this->api->requests);
+                for ($n = 0; $n < $expected; $n++) {
+                    $this->api->push(502, ['error' => 'BAD_GATEWAY', 'message' => 'Bad gateway']);
+                }
+                try {
+                    $call();
+                    self::fail('no exception');
+                } catch (ApiException $e) {
+                    self::assertSame(502, $e->status);
+                }
+                self::assertCount($before + $expected, $this->api->requests, "call {$i}");
+            }
+        }
+    }
+
+    public function testListsAndIteratesTheBrandLibrary(): void
+    {
+        $this->api->push(200, ['assets' => [self::asset()], 'pagination' => ['nextCursor' => 'ast_1', 'hasMore' => true]]);
+        $page = $this->client->assets->list(['kind' => 'image', 'tag' => 'logo', 'q' => 'white', 'limit' => 1]);
+        self::assertSame('Logo', $page['assets'][0]['name']);
+        self::assertSame('/v1/assets?kind=image&tag=logo&q=white&limit=1', $this->api->lastPath());
+
+        $this->api->push(200, ['assets' => [self::asset()], 'pagination' => ['nextCursor' => 'ast_1', 'hasMore' => true]]);
+        $this->api->push(200, ['assets' => [self::asset(['id' => 'ast_2'])], 'pagination' => ['nextCursor' => null, 'hasMore' => false]]);
+        $assets = iterator_to_array($this->client->assets->iterate(['tag' => 'logo']), false);
+        self::assertSame(['ast_1', 'ast_2'], array_column($assets, 'id'));
+        self::assertSame('/v1/assets?tag=logo&cursor=ast_1', $this->api->lastPath());
+    }
+
+    public function testAddsAnAssetFromAUrlAndFromAFile(): void
+    {
+        $this->api->push(201, ['asset' => self::asset()]);
+        $asset = $this->client->assets->upload(['url' => 'https://example.test/logo.png', 'name' => 'Logo', 'tags' => ['logo', 'acme.com']]);
+        self::assertSame('ast_1', $asset['id']);
+        self::assertSame('/v1/assets/upload', $this->api->lastPath());
+        self::assertSame(['url' => 'https://example.test/logo.png', 'name' => 'Logo', 'tags' => ['logo', 'acme.com']], $this->api->lastJson());
+
+        $this->api->push(201, ['asset' => self::asset(['kind' => 'font', 'family' => 'Acme', 'weight' => 700, 'style' => null])]);
+        $font = $this->client->assets->upload(['file' => Upload::fromString('FONTDATA', 'acme.woff2'), 'kind' => 'font', 'family' => 'Acme', 'weight' => 700, 'tags' => ['logo', 'acme.com']]);
+        self::assertSame('Acme', $font['family'] ?? null);
+        $body = (string) $this->api->last()->body;
+        self::assertStringContainsString("name=\"tags\"\r\n\r\nlogo,acme.com\r\n", $body);
+        self::assertStringContainsString("name=\"weight\"\r\n\r\n700\r\n", $body);
+        self::assertStringContainsString('name="file"; filename="acme.woff2"', $body);
+        self::assertStringContainsString("\r\n\r\nFONTDATA\r\n", $body);
+    }
+
+    public function testAddsAColorAndGetsChangesAndDeletesAnAsset(): void
+    {
+        $this->api->push(201, ['asset' => self::asset(['kind' => 'color', 'url' => '#e11d48', 'hex' => '#e11d48'])]);
+        $color = $this->client->assets->createColor(['hex' => '#e11d48', 'name' => 'Brand red']);
+        self::assertSame('#e11d48', $color['hex'] ?? null);
+        self::assertSame('/v1/assets/colors', $this->api->lastPath());
+        self::assertSame(['hex' => '#e11d48', 'name' => 'Brand red'], $this->api->lastJson());
+
+        $this->api->push(200, ['asset' => self::asset()]);
+        self::assertSame('image', $this->client->assets->get('ast_1')['kind']);
+
+        $this->api->push(200, ['asset' => self::asset(['tags' => []])]);
+        self::assertSame([], $this->client->assets->update('ast_1', ['tags' => []])['tags']);
+        self::assertSame('PATCH', $this->api->last()->method);
+        self::assertSame('{"tags":[]}', $this->api->last()->body);
+
+        $this->api->push(204);
+        $this->client->assets->delete('ast_1');
+        self::assertSame('DELETE', $this->api->last()->method);
+        self::assertSame('/v1/assets/ast_1', $this->api->lastPath());
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    private static function asset(array $fields = []): array
+    {
+        return $fields + ['id' => 'ast_1', 'kind' => 'image', 'name' => 'Logo', 'url' => 'https://cdn.example.test/logo.png', 'mimeType' => 'image/png', 'size' => 10, 'tags' => ['logo'], 'meta' => null];
+    }
+
+    public function testChangesAScheduledPostAndTakesItsTimeOffWithNull(): void
+    {
+        $this->api->push(200, ['post' => ['id' => 'post_1'], 'checks' => []]);
+        $changed = $this->client->social->posts->update('post_1', ['scheduledAt' => '2026-11-12T09:00', 'timezone' => 'Europe/Paris']);
+        self::assertSame('post_1', $changed['post']['id']);
+        self::assertSame([], $changed['checks']);
+        self::assertSame('PATCH', $this->api->last()->method);
+        self::assertSame('/v1/social/posts/post_1', $this->api->lastPath());
+        self::assertSame(['scheduledAt' => '2026-11-12T09:00', 'timezone' => 'Europe/Paris'], $this->api->lastJson());
+
+        $this->api->push(200, ['post' => ['id' => 'post_1'], 'checks' => []]);
+        $this->client->social->posts->update('post_1', ['scheduledAt' => null]);
+        self::assertSame('{"scheduledAt":null}', $this->api->last()->body);
     }
 
     public function testEveryIteratorPages(): void

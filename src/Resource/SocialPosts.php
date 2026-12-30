@@ -12,6 +12,7 @@ use JamFrame\RequestOptions;
  * @phpstan-import-type SocialPost from \JamFrame\Types
  * @phpstan-import-type SocialPostInput from \JamFrame\Types
  * @phpstan-import-type SocialPostCreated from \JamFrame\Types
+ * @phpstan-import-type SocialPostUpdated from \JamFrame\Types
  * @phpstan-import-type SocialPostPage from \JamFrame\Types
  * @phpstan-import-type ListSocialPostsParams from \JamFrame\Types
  */
@@ -70,6 +71,22 @@ final class SocialPosts extends Resource
     {
         /** @var SocialPost */
         return $this->call('GET', '/social/posts/' . self::enc($id), 'post', options: $options);
+    }
+
+    /**
+     * `PATCH /social/posts/{id}`: changes a scheduled post or a draft. What
+     * you leave out stays; `accounts`, `captions` and `options` each replace
+     * the old ones. `'scheduledAt' => null` takes the time off, so a scheduled
+     * post goes out now. `modifications` need their `templateId` with them. A
+     * post that has started or ended is a ConflictException.
+     *
+     * @param SocialPostInput $input
+     * @return SocialPostUpdated
+     */
+    public function update(string $id, array $input, ?RequestOptions $options = null): array
+    {
+        /** @var SocialPostUpdated */
+        return $this->call('PATCH', '/social/posts/' . self::enc($id), body: $input, idempotent: false, options: $options);
     }
 
     /**

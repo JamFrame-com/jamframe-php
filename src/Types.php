@@ -48,9 +48,10 @@ namespace JamFrame;
  * }
  *
  * `folder` is the folder it is in on the app's Templates page; `null` for none,
- * and for library templates. Only `designs->list()`, `iterate()` and `get()`
- * have it: webhook events and other answers leave it out. Moving a template to
- * another folder doesn't change `updatedAt` or send an event.
+ * and for library templates. The answers of `designs->list()`, `iterate()`,
+ * `get()`, `update()` and `duplicate()` have it: webhook events and other
+ * answers leave it out. Moving a template to another folder doesn't change
+ * `updatedAt` or send an event.
  * @phpstan-type Design array{
  *     id: string,
  *     name: string,
@@ -116,6 +117,15 @@ namespace JamFrame;
  *     folder?: string,
  *     cursor?: string|null,
  *     limit?: int,
+ * }
+ *
+ * A template's name (1 to 120 characters) and folder, for `designs->update()`
+ * and `duplicate()`. `folder`: a folder of the app's Templates page, by its name
+ * (ignoring case) or id; `null` for no folder. One that doesn't exist is a
+ * NotFoundException, whose message names the workspace's folders.
+ * @phpstan-type DesignPlace array{
+ *     name?: string,
+ *     folder?: string|null,
  * }
  *
  * @phpstan-type BrandValues array{
@@ -201,8 +211,10 @@ namespace JamFrame;
  * `subtitles.style.<field>`, a table's key (`items`: its rows, or text with
  * one row per line), a repeating group's key (its items, an array per item
  * keyed by field), an image's `photo.autoCrop` (`true`: crop this render's
- * picture around its faces and main subject). `null` clears a value; lists:
- * cues for `subtitles`, rows for a table, items for a repeating group.
+ * picture around its faces and main subject). A text value can have styled
+ * words, with HTML tags (`Save <b>50%</b> today`) or, on a layer that has some
+ * in the template, `**words**`. `null` clears a value; lists: cues for
+ * `subtitles`, rows for a table, items for a repeating group.
  * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>|list<TableRow>>
  *
  * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
@@ -222,13 +234,19 @@ namespace JamFrame;
  * }
  *
  * PDF only: the document information (title, author, subject, keywords),
- * and `dpi`, the paper size (the design's pixels per inch; default 96).
+ * and `dpi`, the paper size (the design's pixels per inch; default 96). For a
+ * print shop: `bleed`, paper past the cut on every side, filled with the
+ * design's mirrored edges (a length with its unit such as `'3mm'`, `'0.125in'`
+ * or `'9pt'`, or a number of the design's pixels; up to 1 inch), and
+ * `cropMarks`, thin lines at the corners that show where to cut.
  * @phpstan-type PdfOptions array{
  *     title?: string,
  *     author?: string,
  *     subject?: string,
  *     keywords?: list<string>,
  *     dpi?: int,
+ *     bleed?: string|int|float,
+ *     cropMarks?: bool,
  * }
  *
  * @phpstan-type TransitionType 'none'|'fade'|'fadeBlack'|'fadeWhite'|'blur'|'slideLeft'|'slideRight'|'slideUp'|'slideDown'|'whip'|'stack'|'wipe'|'wipeLeft'|'wipeUp'|'diagonal'|'split'|'circle'|'zoom'|'zoomOut'|'spin'|'flip'
@@ -694,6 +712,9 @@ namespace JamFrame;
  *     includePages?: list<int>,
  * }
  *
+ * `scheduledAt`: ISO 8601; without an offset it is read in `timezone`. Omit to
+ * post now. In `social->posts->update()`, leaving it out keeps the post's time,
+ * and `null` takes the time off: a scheduled post then goes out now.
  * @phpstan-type SocialPostInput array{
  *     templateId?: string,
  *     modifications?: Modifications,
@@ -704,7 +725,7 @@ namespace JamFrame;
  *     caption?: string,
  *     captions?: array<string, string>,
  *     options?: SocialPostOptions,
- *     scheduledAt?: string,
+ *     scheduledAt?: string|null,
  *     timezone?: string,
  *     draft?: bool,
  * }
@@ -787,6 +808,10 @@ namespace JamFrame;
  *     post: SocialPost,
  *     checks: list<SocialTargetIssues>,
  * }
+ *
+ * What `social->posts->update()` returns: the post after the change, and what to
+ * know about each account.
+ * @phpstan-type SocialPostUpdated SocialPostCreated
  *
  * @phpstan-type SocialPostPage array{
  *     posts: list<SocialPost>,
@@ -968,9 +993,15 @@ namespace JamFrame;
  *     credits: AiCredits,
  * }
  *
+ * @phpstan-type BrandAssetKind 'image'|'video'|'audio'|'font'|'color'
+ *
+ * A file or a color in the workspace's brand library. `url` is ready for an
+ * image, video or audio parameter in `modifications`; for a color it is its hex
+ * value. `size` is in bytes. Colors have `hex`; fonts have `family` (for
+ * `<key>.fontFamily`), `weight` and `style` (`italic`, or `null` for upright).
  * @phpstan-type BrandAsset array{
  *     id: string,
- *     kind: 'image'|'video'|'audio'|'font'|'color',
+ *     kind: BrandAssetKind,
  *     name: string,
  *     url: string,
  *     mimeType?: string|null,
@@ -978,10 +1009,63 @@ namespace JamFrame;
  *     createdAt?: string,
  *     tags: list<string>,
  *     meta?: array<string, mixed>|null,
+ *     hex?: string,
+ *     family?: string|null,
+ *     weight?: int|null,
+ *     style?: string|null,
+ * }
+ *
+ * @phpstan-type BrandAssetPage array{
+ *     assets: list<BrandAsset>,
+ *     pagination: Pagination,
+ * }
+ *
+ * `tag`: only assets with this tag. `q`: only assets whose name, font family,
+ * color or tags contain this text, ignoring case (at most 100 characters).
+ * @phpstan-type ListAssetsParams array{
+ *     kind?: BrandAssetKind,
+ *     tag?: string,
+ *     q?: string,
+ *     cursor?: string|null,
+ *     limit?: int,
  * }
  *
  * A file to upload: an Upload, a file path, or an open stream.
  * @phpstan-type FileInput Upload|string|resource
+ *
+ * A file for the brand library: a public `url`, or a `file`. Images (PNG, JPEG,
+ * GIF, WebP up to 10 MB, SVG up to 5 MB), videos (MP4, WebM up to 100 MB and 5
+ * minutes), audio (MP3, M4A, WAV, Ogg up to 30 MB) and fonts (TTF, OTF, WOFF,
+ * WOFF2 up to 2 MB). `kind` refuses any other kind of file. `name`: up to 120
+ * characters (default: the file name). `tags`: up to 20, of letters, digits,
+ * spaces, `-`, `_` and `.`. `family`, `weight` (1 to 1000) and `style` are for
+ * fonts (default: what the file says).
+ * @phpstan-type UploadAssetInput array{
+ *     url?: string,
+ *     file?: FileInput,
+ *     filename?: string,
+ *     kind?: 'image'|'video'|'audio'|'font',
+ *     name?: string,
+ *     tags?: list<string>,
+ *     family?: string,
+ *     weight?: int,
+ *     style?: 'normal'|'italic',
+ * }
+ *
+ * `hex`: `#e11d48` or `#f00`. `name`: up to 120 characters (default: its hex value).
+ * @phpstan-type ColorAssetInput array{
+ *     hex: string,
+ *     name?: string,
+ *     tags?: list<string>,
+ * }
+ *
+ * What you send replaces the old value: `tags` the whole list (`[]` removes them
+ * all). `hex` is for colors; templates that already use the color keep the old one.
+ * @phpstan-type AssetUpdateInput array{
+ *     name?: string,
+ *     tags?: list<string>,
+ *     hex?: string,
+ * }
  *
  * The picture (PNG, JPEG, GIF or WebP up to 10 MB): a public `url`, or a `file`.
  * @phpstan-type RemoveBackgroundInput array{

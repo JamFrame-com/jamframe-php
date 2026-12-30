@@ -17,6 +17,7 @@ use JamFrame\Http\Request;
 use JamFrame\Http\Response;
 use JamFrame\Http\Transport;
 use JamFrame\Resource\Ai;
+use JamFrame\Resource\Assets;
 use JamFrame\Resource\DesignJobs;
 use JamFrame\Resource\Designs;
 use JamFrame\Resource\RenderJobs;
@@ -52,7 +53,7 @@ use JamFrame\Resource\Workflows;
 final class Client
 {
     /** The SDK's version (git tags are the versions on Packagist; a test checks the changelog). */
-    public const VERSION = '0.1.8';
+    public const VERSION = '0.1.9';
 
     private const MAX_BACKOFF = 8.0;
 
@@ -63,6 +64,7 @@ final class Client
 
     public readonly Designs $designs;
     public readonly DesignJobs $designJobs;
+    public readonly Assets $assets;
     public readonly Renders $renders;
     public readonly RenderJobs $renderJobs;
     public readonly StorageConnections $storageConnections;
@@ -139,6 +141,7 @@ final class Client
 
         $this->designs = new Designs($this);
         $this->designJobs = new DesignJobs($this);
+        $this->assets = new Assets($this);
         $this->renders = new Renders($this);
         $this->renderJobs = new RenderJobs($this);
         $this->storageConnections = new StorageConnections($this);

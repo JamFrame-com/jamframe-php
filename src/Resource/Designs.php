@@ -15,6 +15,7 @@ use JamFrame\RequestOptions;
  * @phpstan-import-type Design from \JamFrame\Types
  * @phpstan-import-type DesignDetail from \JamFrame\Types
  * @phpstan-import-type DesignPage from \JamFrame\Types
+ * @phpstan-import-type DesignPlace from \JamFrame\Types
  * @phpstan-import-type ListDesignsParams from \JamFrame\Types
  * @phpstan-import-type DesignGenerateRequest from \JamFrame\Types
  * @phpstan-import-type DesignGenerateJob from \JamFrame\Types
@@ -70,6 +71,44 @@ final class Designs extends Resource
     {
         /** @var DesignDetail */
         return $this->call('GET', '/designs/' . self::enc($id), 'design', options: $options);
+    }
+
+    /**
+     * `POST /designs/{id}/duplicate`: a copy of one of the workspace's
+     * templates, or of a library template to start from. Without `$place` the
+     * copy of "Poster" is named "Poster (copy)" and goes in the same folder.
+     *
+     * @param DesignPlace $place
+     * @return DesignDetail
+     */
+    public function duplicate(string $id, array $place = [], ?RequestOptions $options = null): array
+    {
+        // The API refuses an empty object, so nothing to set means no body.
+        $body = $place === [] ? null : $place;
+        /** @var DesignDetail */
+        return $this->call('POST', '/designs/' . self::enc($id) . '/duplicate', 'design', body: $body, idempotent: false, options: $options);
+    }
+
+    /**
+     * `PATCH /designs/{id}`: a new name, another folder (`'folder' => null` for none), or both. What you leave out stays.
+     *
+     * @param DesignPlace $place
+     * @return DesignDetail
+     */
+    public function update(string $id, array $place, ?RequestOptions $options = null): array
+    {
+        /** @var DesignDetail */
+        return $this->call('PATCH', '/designs/' . self::enc($id), 'design', body: $place, idempotent: true, options: $options);
+    }
+
+    /**
+     * `DELETE /designs/{id}`: deletes a template for good, with its version
+     * history, its public form and its dynamic URL. Renders it made stay.
+     * Workflows and scheduled posts that use it fail from then on.
+     */
+    public function delete(string $id, ?RequestOptions $options = null): void
+    {
+        $this->call('DELETE', '/designs/' . self::enc($id), options: $options);
     }
 
     /**
