@@ -111,7 +111,7 @@ id. One that doesn't exist is a `NotFoundException`, whose message names yours.
 ### Design a template with AI
 
 ```php
-// Waits for the design (usually 10–40 s); 15 to 30 AI credits, refunded if it fails.
+// Waits for the design (usually 10–40 s); 10 to 30 AI credits, refunded if it fails.
 $job = $client->designs->generate([
     'prompt' => 'Announce our summer sale, 30% off everything this weekend. Bold and playful.',
     'size' => 'instagram-portrait', // or 'linkedin-carousel' with 'pages' => 5, or '1200x630'
