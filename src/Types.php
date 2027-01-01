@@ -217,8 +217,11 @@ namespace JamFrame;
  * `subtitles`, rows for a table, items for a repeating group.
  * @phpstan-type Modifications array<string, string|int|float|bool|null|list<SubtitleCue>|list<TableRow>>
  *
- * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
- * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'pdf'|'mp4'|'webm'|'gif'
+ * `avif`: the smallest images at the same quality, for web pages (at most 20
+ * megapixels; social platforms don't take them). `mov` and `mkv` hold the
+ * same video as `mp4`.
+ * @phpstan-type RenderFormat 'png'|'jpeg'|'jpg'|'webp'|'avif'|'pdf'|'mp4'|'mov'|'mkv'|'webm'|'gif'
+ * @phpstan-type OutputFormat 'png'|'jpeg'|'webp'|'avif'|'pdf'|'mp4'|'mov'|'mkv'|'webm'|'gif'
  * @phpstan-type CmykProfile 'fogra39'|'fogra51'|'fogra52'|'fogra47'|'fogra29'|'fogra40'|'fogra45'|'ifra26'|'gracol2013'|'gracol2013-uncoated'|'swop2013'|'japan2011'|'gracol2006'
  * @phpstan-type CompressPreset 'ebook'|'screen'|'printer'|'prepress'
  *
@@ -272,7 +275,9 @@ namespace JamFrame;
  * `type: 'file'` answers with the file itself: use `renderFile()`.
  * `frameRate`, `length`, `from`, `to`, `splitPages` and `transition` are
  * for videos; `pdf` for PDFs. `storage` also saves the files to your own
- * storage, with every `type`, `sizes` and render jobs.
+ * storage, with every `type`, `sizes` and render jobs. `sizes`: 1 to 50
+ * sizes in one call, at most 50 pages in all (pages × sizes). `subtitles`:
+ * videos except `gif`.
  * @phpstan-type RenderOptions array{
  *     type?: 'url'|'base64'|'file',
  *     format?: RenderFormat,
@@ -470,6 +475,7 @@ namespace JamFrame;
  * @phpstan-type RenderOutputFile array{
  *     url: string,
  *     page: int|null,
+ *     size?: string,
  *     expiresAt?: string,
  *     permanentUrl?: string,
  * }
@@ -554,7 +560,7 @@ namespace JamFrame;
  * ---------------------------------------------------------------- signed URLs
  *
  * @phpstan-type SignedUrlOptions array{
- *     format?: 'png'|'jpeg'|'jpg'|'webp'|'pdf',
+ *     format?: 'png'|'jpeg'|'jpg'|'webp'|'avif'|'pdf',
  *     scale?: int|float,
  *     quality?: int,
  *     includePages?: list<int>,
@@ -572,7 +578,7 @@ namespace JamFrame;
  * @phpstan-type SignedUrl array{
  *     url: string,
  *     templateId: string,
- *     format: 'png'|'jpeg'|'webp'|'pdf',
+ *     format: 'png'|'jpeg'|'webp'|'avif'|'pdf',
  *     expiresAt: string,
  * }
  *

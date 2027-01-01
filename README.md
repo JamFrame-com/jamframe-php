@@ -196,10 +196,13 @@ $client->render(['templateId' => 'tool-quote-card-paper', 'response' => ['format
 
 // Smart Resize: one size …
 $client->render(['templateId' => $templateId, 'response' => ['format' => 'png', 'size' => 'story']]);
-// … or several in one call ('content' is one entry per size).
+// … or up to 50 in one call ('content' is one entry per size; a template with 5 pages takes 10 sizes).
 $sized = $client->render(['templateId' => $templateId, 'response' => ['format' => 'png', 'sizes' => ['original', 'story', '1200x630']]]);
 $sized['data']['content']; // [['size' => 'original', 'width' => …, 'height' => …, 'url' => …], ['size' => 'story', …], …]
 $sized['data']['urls'];    // every file's link in one list
+
+// AVIF: the smallest images, for web pages (social platforms don't take them).
+$client->render(['templateId' => $templateId, 'response' => ['format' => 'avif']]);
 
 // Translate every text layer with AI (AI credits; cached per text and language).
 // 'translateNote' says what the design is about, so the right words are picked.
@@ -359,8 +362,8 @@ $done['result']['content'];
 $finished = $client->renderAndWait(['templateId' => $templateId, 'response' => ['format' => 'png']]);
 ```
 
-Video formats: `mp4`, `webm` (smaller files for the web) and `gif` (no
-sound). Video options, all optional: `frameRate` (1–30), `quality`
+Video formats: `mp4`, `mov` and `mkv` (the same video in another kind of
+file), `webm` (smaller files for the web) and `gif` (no sound). Video options, all optional: `frameRate` (1–30), `quality`
 (1–100), `length` (seconds: the pages are stretched or shortened to fit),
 `from` and `to` (render only that part), `splitPages` (one video per page:
 `content` is then a list and `durations` each video's length) and

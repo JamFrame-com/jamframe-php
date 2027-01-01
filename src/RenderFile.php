@@ -19,7 +19,7 @@ final class RenderFile
 {
     /**
      * @param string $content The file's bytes.
-     * @param string $contentType `image/png`, `image/jpeg`, `image/webp` or `application/pdf`.
+     * @param string $contentType `image/png`, `image/jpeg`, `image/webp`, `image/avif` or `application/pdf`.
      * @param string|null $fileName From `Content-Disposition`: `response.name` (cleaned) or the render id, with the extension.
      * @param list<int> $pages The template pages rendered.
      * @param int $durationMs Server-side render time in milliseconds.
